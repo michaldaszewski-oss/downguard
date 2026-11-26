@@ -3,6 +3,7 @@ export type ProviderType =
   | 'statuspage'
   | 'rss'
   | 'http'
+  | 'ping'
   | 'custom-json'
   | 'simulator';
 
@@ -38,10 +39,15 @@ export interface ProviderConfig {
   feedUrl?: string;
   windowHours?: number;
   keywordFilter?: string;
-  // HTTP / HTTPS latency & uptime
+  // HTTP / HTTPS (curl-like) latency & uptime
   targetUrl?: string;
+  httpMethod?: 'GET' | 'HEAD';
   expectedStatus?: number;
   timeoutMs?: number;
+  // Network Ping (ICMP / TCP)
+  pingHost?: string;
+  pingMethod?: 'icmp' | 'tcp';
+  pingPort?: number;
   // Custom JSON endpoint
   jsonUrl?: string;
   valuePath?: string;

@@ -738,7 +738,7 @@ export const App: React.FC = () => {
               onClick={() => setActivePage('updates')}
               title="Otwórz Changelog i informacje o wersji"
             >
-              DownGuard v{updateStatus?.currentVersion ?? '1.1.1'} · Usługi: {config.services.length} ·
+              DownGuard v{updateStatus?.currentVersion ?? '1.1.3'} · Usługi: {config.services.length} ·
               Niepotwierdzone alerty: {unreadAlerts}
             </button>
           </div>

@@ -21,19 +21,33 @@ export interface MonitorEngineEvents {
   notify: (alert: AlertEvent) => void;
 }
 
+export interface MonitorEngineOptions {
+  /** Delay before the very first monitor check after app startup (ms). Default: 5000ms. */
+  startupDelayMs?: number;
+  /** Minimum gap between consecutive monitor checks (ms). Default: 1500ms (>= 1000ms). */
+  staggerDelayMs?: number;
+}
+
 export class MonitorEngine extends EventEmitter {
   private config: AppConfig;
   private states: Record<string, ServiceState> = {};
   private alerts: AlertEvent[] = [];
+  private startTimers = new Map<string, NodeJS.Timeout>();
   private timers = new Map<string, NodeJS.Timeout>();
   private inFlight = new Set<string>();
   private running = false;
+  private readonly startupDelayMs: number;
+  private readonly staggerDelayMs: number;
+  private lastScheduleSignature = '';
 
   constructor(
     private readonly storage: ConfigStorage,
     readonly providers: ProviderRegistry = new ProviderRegistry(),
+    options: MonitorEngineOptions = {},
   ) {
     super();
+    this.startupDelayMs = Math.max(0, options.startupDelayMs ?? 5000);
+    this.staggerDelayMs = Math.max(1000, options.staggerDelayMs ?? 1500);
     this.config = this.storage.loadConfig();
     this.alerts = this.storage.loadAlerts();
     for (const svc of this.config.services) {
@@ -56,20 +70,26 @@ export class MonitorEngine extends EventEmitter {
 
   start(): void {
     this.running = true;
-    this.rescheduleAll();
-    if (this.config.globalPollEnabled) {
-      void this.pollAll();
-    }
+    this.lastScheduleSignature = '';
+    this.scheduleAll(this.startupDelayMs);
     this.emitSnapshot();
   }
 
   stop(): void {
     this.running = false;
+    this.clearAllTimers();
+    this.emitSnapshot();
+  }
+
+  private clearAllTimers(): void {
+    for (const timer of this.startTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.startTimers.clear();
     for (const timer of this.timers.values()) {
       clearInterval(timer);
     }
     this.timers.clear();
-    this.emitSnapshot();
   }
 
   setPollingEnabled(enabled: boolean): boolean {
@@ -77,12 +97,17 @@ export class MonitorEngine extends EventEmitter {
       ...this.config,
       globalPollEnabled: enabled,
     });
-    this.rescheduleAll();
-    if (enabled && this.running) {
-      void this.pollAll();
-    }
+    this.lastScheduleSignature = '';
+    this.scheduleAll(enabled ? Math.min(this.startupDelayMs, 1500) : 0);
     this.emitSnapshot();
     return enabled;
+  }
+
+  private computeScheduleSignature(): string {
+    if (!this.config.globalPollEnabled) return 'disabled';
+    return this.config.services
+      .map((s) => `${s.id}:${s.enabled ? 1 : 0}:${s.pollIntervalSec}`)
+      .join('|');
   }
 
   updateConfig(nextConfig: AppConfig): AppConfig {
@@ -100,7 +125,10 @@ export class MonitorEngine extends EventEmitter {
       }
     }
 
-    this.rescheduleAll();
+    const nextSig = this.computeScheduleSignature();
+    if (nextSig !== this.lastScheduleSignature) {
+      this.scheduleAll(this.startupDelayMs);
+    }
     this.emitSnapshot();
     return this.config;
   }
@@ -112,7 +140,10 @@ export class MonitorEngine extends EventEmitter {
       services: nextServices,
     });
     if (service.enabled && this.config.globalPollEnabled) {
-      void this.pollService(service.id);
+      const timer = setTimeout(() => {
+        void this.pollService(service.id);
+      }, 1000);
+      timer.unref();
     }
     return updated;
   }
@@ -124,7 +155,10 @@ export class MonitorEngine extends EventEmitter {
       services: nextServices,
     });
     if (service.enabled && this.config.globalPollEnabled) {
-      void this.pollService(service.id);
+      const timer = setTimeout(() => {
+        void this.pollService(service.id);
+      }, 1000);
+      timer.unref();
     }
     return updated;
   }
@@ -143,28 +177,46 @@ export class MonitorEngine extends EventEmitter {
     });
   }
 
-  private rescheduleAll(): void {
-    for (const timer of this.timers.values()) {
-      clearInterval(timer);
-    }
-    this.timers.clear();
+  private scheduleAll(initialDelayMs: number): void {
+    this.clearAllTimers();
+    this.lastScheduleSignature = this.computeScheduleSignature();
 
     if (!this.running || !this.config.globalPollEnabled) return;
 
-    for (const svc of this.config.services) {
-      if (!svc.enabled) continue;
+    const enabledServices = this.config.services.filter((s) => s.enabled);
+    enabledServices.forEach((svc, idx) => {
+      const firstDelayMs = initialDelayMs + idx * this.staggerDelayMs;
       const intervalMs = Math.max(5, svc.pollIntervalSec) * 1000;
-      const timer = setInterval(() => {
+
+      const startTimer = setTimeout(() => {
+        this.startTimers.delete(svc.id);
+        if (!this.running || !this.config.globalPollEnabled) return;
         void this.pollService(svc.id);
-      }, intervalMs);
-      timer.unref();
-      this.timers.set(svc.id, timer);
-    }
+
+        const repeatTimer = setInterval(() => {
+          void this.pollService(svc.id);
+        }, intervalMs);
+        repeatTimer.unref();
+        this.timers.set(svc.id, repeatTimer);
+      }, firstDelayMs);
+
+      startTimer.unref();
+      this.startTimers.set(svc.id, startTimer);
+    });
   }
 
   async pollAll(): Promise<Record<string, ServiceState>> {
     const enabledServices = this.config.services.filter((s) => s.enabled);
-    await Promise.allSettled(enabledServices.map((s) => this.pollService(s.id)));
+    for (let i = 0; i < enabledServices.length; i++) {
+      const svc = enabledServices[i];
+      await this.pollService(svc.id);
+      if (i < enabledServices.length - 1) {
+        await new Promise<void>((resolve) => {
+          const t = setTimeout(resolve, this.staggerDelayMs);
+          t.unref();
+        });
+      }
+    }
     return { ...this.states };
   }
 

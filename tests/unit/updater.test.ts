@@ -121,26 +121,66 @@ describe('UpdateManager — semver, changelog, pobieranie z GitHub i weryfikacja
     const md = fs.readFileSync(changelogPath, 'utf8');
     const entries = parseChangelogMarkdown(md);
 
-    expect(entries.length).toBeGreaterThanOrEqual(3);
-    expect(entries[0].version).toBe('1.1.1');
-    expect(entries[0].body).toContain('made by Misiek');
-    expect(entries[1].version).toBe('1.1.0');
-    expect(entries[2].version).toBe('1.0.0');
+    expect(entries.length).toBeGreaterThanOrEqual(5);
+    expect(entries[0].version).toBe('1.1.3');
+    expect(entries[0].body).toContain('Prosty Ping / HTTPS (curl)');
+    expect(entries[1].version).toBe('1.1.2');
+    expect(entries[1].body).toContain('UTF-8 z BOM');
+    expect(entries[2].version).toBe('1.1.1');
+    expect(entries[2].body).toContain('made by Misiek');
+    expect(entries[3].version).toBe('1.1.0');
+    expect(entries[4].version).toBe('1.0.0');
   });
 
-  it('generuje poprawny skrypt PowerShell dla Windows (czekanie na PID, Expand-Archive, restart)', () => {
+  it('generuje bezpieczny skrypt PowerShell dla Windows (polskie ścieżki, procesy pomocnicze, ZipFile, robocopy, restart przy błędzie)', () => {
     const script = generateWindowsUpdaterScript({
       pid: 12345,
-      zipPath: 'C:\\Temp\\DownGuard-win32-x64.zip',
-      installDir: 'C:\\Apps\\DownGuard',
-      executablePath: 'C:\\Apps\\DownGuard\\DownGuard.exe',
-      stagingDir: 'C:\\Temp\\staging',
+      zipPath: 'C:\\Users\\Michał\\AppData\\Local\\Temp\\DownGuard-win32-x64.zip',
+      installDir: 'C:\\Users\\Michał\\Desktop\\DownGuard App',
+      executablePath: 'C:\\Users\\Michał\\Desktop\\DownGuard App\\DownGuard.exe',
+      stagingDir: 'C:\\Users\\Michał\\AppData\\Local\\Temp\\staging',
+      logPath: 'C:\\Users\\Michał\\AppData\\Local\\Temp\\last-update.log',
     });
 
     expect(script).toContain('$targetPid = 12345');
+    expect(script).toContain('Get-Process -Name $exeBaseName');
+    expect(script).toContain('Unblock-File -Path $zipPath');
+    expect(script).toContain('[System.IO.Compression.ZipFile]::ExtractToDirectory');
     expect(script).toContain('Expand-Archive -Path $zipPath');
+    expect(script).toContain('& robocopy.exe $srcClean $dstClean /E /R:12 /W:1');
     expect(script).toContain('Copy-Item -Path (Join-Path $sourceRoot "*") -Destination $installDir');
-    expect(script).toContain('Start-Process -FilePath $exePath');
+    expect(script).toContain('UPDATE_FAILED:');
+    expect(script).toContain('Start-Process -FilePath $exePath -WorkingDirectory $installDir');
+  });
+
+  it('wykrywa w last-update.log błąd z poprzedniej próby aktualizacji i pokazuje go w statusie', () => {
+    const tempBase = makeTempDir();
+    fs.writeFileSync(
+      path.join(tempBase, 'last-update.log'),
+      '2026-11-26 12:00:00 START update\n2026-11-26 12:00:05 UPDATE_FAILED: Brak uprawnień do zapisu\n',
+      'utf8',
+    );
+    const mgr = new UpdateManager(
+      {
+        repo: 'michaldaszewski-oss/downguard',
+        autoCheck: false,
+        autoDownload: false,
+        autoInstall: false,
+        checkIntervalHours: 4,
+      },
+      {
+        currentVersion: '1.1.2',
+        changelogPath: path.resolve(process.cwd(), 'CHANGELOG.md'),
+        isPackaged: true,
+        installDir: tempBase,
+        executablePath: path.join(tempBase, 'DownGuard.exe'),
+        tempBaseDir: tempBase,
+      },
+    );
+
+    const status = mgr.getStatus();
+    expect(status.error).toContain('Brak uprawnień do zapisu');
+    expect(status.error).toContain('last-update.log');
   });
 
   it('wykrywa nowszą wersję z latest.json, automatycznie pobiera paczkę i weryfikuje SHA-256', async () => {

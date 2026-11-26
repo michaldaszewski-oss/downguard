@@ -85,43 +85,99 @@ export function generateWindowsUpdaterScript(opts: {
   installDir: string;
   executablePath: string;
   stagingDir: string;
+  logPath: string;
 }): string {
   const esc = (s: string) => s.replace(/'/g, "''");
+  const exeBaseName = path.basename(opts.executablePath, path.extname(opts.executablePath));
   return [
     "$ErrorActionPreference = 'Stop'",
     `$targetPid = ${opts.pid}`,
     `$zipPath = '${esc(opts.zipPath)}'`,
     `$installDir = '${esc(opts.installDir)}'`,
     `$exePath = '${esc(opts.executablePath)}'`,
+    `$exeBaseName = '${esc(exeBaseName)}'`,
     `$stagingDir = '${esc(opts.stagingDir)}'`,
+    `$logPath = '${esc(opts.logPath)}'`,
     '',
-    '# Wait up to 30 seconds for DownGuard process to exit cleanly',
-    'for ($i = 0; $i -lt 60; $i++) {',
-    '  if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) { break }',
+    'function Write-Log([string]$msg) {',
+    '  $line = "$(Get-Date -Format "yyyy-MM-dd HH:mm:ss") $msg"',
+    '  try { Add-Content -Path $logPath -Value $line -Encoding UTF8 } catch {}',
+    '}',
+    '',
+    'try {',
+    '  if (Test-Path $logPath) { Remove-Item -Force $logPath -ErrorAction SilentlyContinue }',
+    '  Write-Log "START update PID=$targetPid installDir=$installDir zip=$zipPath"',
+    '',
+    '  # Wait for main process and ALL Electron helper processes running from installDir',
+    '  $normalizedInstall = $installDir.TrimEnd("\\").ToLowerInvariant()',
+    '  for ($i = 0; $i -lt 50; $i++) {',
+    '    $mainAlive = Get-Process -Id $targetPid -ErrorAction SilentlyContinue',
+    '    $helpers = @(Get-Process -Name $exeBaseName -ErrorAction SilentlyContinue | Where-Object {',
+    '      try { $_.Path -and $_.Path.ToLowerInvariant().StartsWith($normalizedInstall) } catch { $false }',
+    '    })',
+    '    if (-not $mainAlive -and $helpers.Count -eq 0) { break }',
+    '    if ($i -eq 16 -and $helpers.Count -gt 0) {',
+    '      Write-Log "Stopping $($helpers.Count) lingering helper process(es)"',
+    '      foreach ($p in $helpers) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }',
+    '    }',
+    '    Start-Sleep -Milliseconds 400',
+    '  }',
+    '  Start-Sleep -Milliseconds 800',
+    '',
+    '  Unblock-File -Path $zipPath -ErrorAction SilentlyContinue',
+    '  if (Test-Path $stagingDir) { Remove-Item -Recurse -Force $stagingDir }',
+    '  New-Item -ItemType Directory -Path $stagingDir -Force | Out-Null',
+    '',
+    '  Write-Log "Extracting ZIP archive..."',
+    '  try {',
+    '    Add-Type -AssemblyName System.IO.Compression.FileSystem',
+    '    [System.IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $stagingDir)',
+    '  } catch {',
+    '    Write-Log "ZipFile fallback to Expand-Archive: $($_.Exception.Message)"',
+    '    Expand-Archive -Path $zipPath -DestinationPath $stagingDir -Force',
+    '  }',
+    '',
+    '  # Support ZIP archives with a single top-level folder (e.g. DownGuard-win32-x64/)',
+    '  $children = @(Get-ChildItem -Path $stagingDir)',
+    '  $sourceRoot = $stagingDir',
+    '  if ($children.Count -eq 1 -and $children[0].PSIsContainer) {',
+    '    $sourceRoot = $children[0].FullName',
+    '  }',
+    '  Write-Log "Copying files from $sourceRoot -> $installDir"',
+    '',
+    '  $srcClean = $sourceRoot.TrimEnd("\\")',
+    '  $dstClean = $installDir.TrimEnd("\\")',
+    '  $prevEap = $ErrorActionPreference',
+    '  $ErrorActionPreference = "Continue"',
+    '  & robocopy.exe $srcClean $dstClean /E /R:12 /W:1 /NFL /NDL /NJH /NJS | Out-Null',
+    '  $roboExit = $LASTEXITCODE',
+    '  $ErrorActionPreference = $prevEap',
+    '  Write-Log "robocopy exit code: $roboExit"',
+    '  if ($roboExit -ge 8) {',
+    '    Write-Log "robocopy failed, trying Copy-Item fallback"',
+    '    Copy-Item -Path (Join-Path $sourceRoot "*") -Destination $installDir -Recurse -Force',
+    '  }',
+    '',
+    '  Get-ChildItem -Path $installDir -Filter "*.exe" -ErrorAction SilentlyContinue | ForEach-Object {',
+    '    Unblock-File -Path $_.FullName -ErrorAction SilentlyContinue',
+    '  }',
+    '',
+    '  Write-Log "UPDATE_OK relaunching $exePath"',
     '  Start-Sleep -Milliseconds 500',
+    '  if (Test-Path $exePath) {',
+    '    Start-Process -FilePath $exePath -WorkingDirectory $installDir',
+    '  }',
+    '',
+    '  Remove-Item -Recurse -Force $stagingDir -ErrorAction SilentlyContinue',
+    '  Remove-Item -Force $zipPath -ErrorAction SilentlyContinue',
+    '  Remove-Item -Force $MyInvocation.MyCommand.Path -ErrorAction SilentlyContinue',
+    '} catch {',
+    '  Write-Log "UPDATE_FAILED: $($_.Exception.Message)"',
+    '  if (Test-Path $exePath) {',
+    '    Start-Process -FilePath $exePath -WorkingDirectory $installDir',
+    '  }',
+    '  exit 1',
     '}',
-    'Start-Sleep -Milliseconds 600',
-    '',
-    'if (Test-Path $stagingDir) { Remove-Item -Recurse -Force $stagingDir }',
-    'New-Item -ItemType Directory -Path $stagingDir -Force | Out-Null',
-    'Expand-Archive -Path $zipPath -DestinationPath $stagingDir -Force',
-    '',
-    '# Support ZIP archives with a single top-level folder (e.g. DownGuard-win32-x64/)',
-    '$children = Get-ChildItem -Path $stagingDir',
-    '$sourceRoot = $stagingDir',
-    'if ($children.Count -eq 1 -and $children[0].PSIsContainer) {',
-    '  $sourceRoot = $children[0].FullName',
-    '}',
-    '',
-    'Copy-Item -Path (Join-Path $sourceRoot "*") -Destination $installDir -Recurse -Force',
-    '',
-    'if (Test-Path $exePath) {',
-    '  Start-Process -FilePath $exePath -WorkingDirectory $installDir',
-    '}',
-    '',
-    'Remove-Item -Recurse -Force $stagingDir -ErrorAction SilentlyContinue',
-    'Remove-Item -Force $zipPath -ErrorAction SilentlyContinue',
-    'Remove-Item -Force $MyInvocation.MyCommand.Path -ErrorAction SilentlyContinue',
   ].join('\r\n');
 }
 
@@ -151,6 +207,7 @@ export class UpdateManager extends EventEmitter {
     super();
     this.config = { ...initialConfig };
     const localChangelog = this.readLocalChangelog();
+    const previousUpdateError = this.readPreviousUpdateFailure();
     this.status = {
       currentVersion: normalizeVersion(options.currentVersion),
       platformKey: options.platformKey ?? `${process.platform}-${process.arch}`,
@@ -167,10 +224,28 @@ export class UpdateManager extends EventEmitter {
       downloadedFilePath: null,
       sha256Verified: false,
       lastCheckedAt: null,
-      error: null,
+      error: previousUpdateError,
       localChangelog,
       remoteReleases: [],
     };
+  }
+
+  private readPreviousUpdateFailure(): string | null {
+    try {
+      const tempBase = this.options.tempBaseDir ?? path.join(os.tmpdir(), 'downguard-updates');
+      const logPath = path.join(tempBase, 'last-update.log');
+      if (!fs.existsSync(logPath)) return null;
+      const content = fs.readFileSync(logPath, 'utf8');
+      const failedLine = content
+        .split(/\r?\n/)
+        .reverse()
+        .find((line) => line.includes('UPDATE_FAILED:'));
+      if (!failedLine) return null;
+      const reason = failedLine.split('UPDATE_FAILED:')[1]?.trim() || 'nieznany błąd';
+      return `Poprzednia aktualizacja nie powiodła się: ${reason} (log: ${logPath})`;
+    } catch {
+      return null;
+    }
   }
 
   private readLocalChangelog(): ReleaseChangelogEntry[] {
@@ -537,9 +612,11 @@ export class UpdateManager extends EventEmitter {
       };
     }
 
+    const tempBase = this.options.tempBaseDir ?? path.join(os.tmpdir(), 'downguard-updates');
     const tempDir = path.dirname(zipPath);
     const stagingDir = path.join(tempDir, 'staging');
     const scriptPath = path.join(tempDir, 'apply-update.ps1');
+    const logPath = path.join(tempBase, 'last-update.log');
 
     const psScript = generateWindowsUpdaterScript({
       pid: process.pid,
@@ -547,22 +624,33 @@ export class UpdateManager extends EventEmitter {
       installDir: this.options.installDir,
       executablePath: this.options.executablePath,
       stagingDir,
+      logPath,
     });
 
-    fs.writeFileSync(scriptPath, psScript, 'utf8');
+    // CRITICAL for Windows PowerShell 5.1: write UTF-8 WITH BOM (\uFEFF) so Polish characters in C:\Users\Michał\... decode properly!
+    fs.writeFileSync(scriptPath, `\uFEFF${psScript}`, 'utf8');
     this.patchStatus({ phase: 'installing' });
 
+    const systemRoot = process.env.SystemRoot || 'C:\\Windows';
+    const candidatePs = path.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const powershellBin = fs.existsSync(candidatePs) ? candidatePs : 'powershell.exe';
+
     const child = spawn(
-      'powershell.exe',
+      powershellBin,
       ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath],
       {
         detached: true,
         stdio: 'ignore',
+        windowsHide: true,
       },
     );
     child.unref();
 
-    this.options.onRequestQuit?.();
+    // Give IPC response and detached PowerShell startup a brief moment before terminating Electron
+    setTimeout(() => {
+      this.options.onRequestQuit?.();
+    }, 350).unref();
+
     return {
       started: true,
       message: `Rozpoczęto instalację wersji v${this.status.availableVersion} — aplikacja uruchomi się ponownie automatycznie.`,

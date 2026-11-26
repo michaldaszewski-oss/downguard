@@ -35,11 +35,23 @@ export const DEFAULT_THRESHOLD_STATUSPAGE: ThresholdRule = {
 
 export const DEFAULT_THRESHOLD_HTTP: ThresholdRule = {
   mode: 'absolute',
-  warningValue: 800,
-  criticalValue: 2500,
+  warningValue: 1500,
+  criticalValue: 3000,
   warningRatio: 3,
   criticalRatio: 5,
-  minReportsForRatio: 100,
+  minReportsForRatio: 500,
+  hysteresisPolls: 2,
+  cooldownSec: 180,
+  alertOnProviderStatus: true,
+};
+
+export const DEFAULT_THRESHOLD_PING: ThresholdRule = {
+  mode: 'absolute',
+  warningValue: 200,
+  criticalValue: 1000,
+  warningRatio: 3,
+  criticalRatio: 5,
+  minReportsForRatio: 200,
   hysteresisPolls: 2,
   cooldownSec: 180,
   alertOnProviderStatus: true,

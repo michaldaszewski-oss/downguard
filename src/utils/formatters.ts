@@ -42,7 +42,8 @@ export const PROVIDER_LABELS: Record<ProviderType, string> = {
   'downdetector-api': 'Downdetector API v2',
   statuspage: 'Statuspage API',
   rss: 'Kanał RSS/Atom',
-  http: 'HTTP Ping',
+  http: 'HTTPS / curl',
+  ping: 'Ping (ICMP/TCP)',
   'custom-json': 'Własny JSON',
   simulator: 'Symulator DD',
 };

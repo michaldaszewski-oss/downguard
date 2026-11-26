@@ -67,4 +67,36 @@ describe('ConfigStorage — trwałość atomowa i normalizacja profili', () => {
       expect(profile.layout.widgets['svc-brand-new'].visible).toBe(true);
     }
   });
+
+  it('automatycznie naprawia zapisaną wcześniej czujkę HTTP z odziedziczonym progiem 1 ms przy limicie 2000 ms', () => {
+    const dir = createTempDir();
+    const storage = new ConfigStorage(dir);
+    const cfg = storage.loadConfig();
+
+    const brokenHttp = {
+      ...cfg.services[0],
+      id: 'svc-ezt-legacy',
+      name: 'ezt.lpr.com',
+      providerType: 'http' as const,
+      unitLabel: 'ms',
+      providerConfig: { targetUrl: 'https://ezt.lpr.com', expectedStatus: 200, timeoutMs: 8000 },
+      threshold: {
+        mode: 'both' as const,
+        warningValue: 1,
+        criticalValue: 2000,
+        warningRatio: 2.5,
+        criticalRatio: 4.5,
+        minReportsForRatio: 10,
+        hysteresisPolls: 2,
+        cooldownSec: 300,
+        alertOnProviderStatus: true,
+      },
+    };
+
+    const saved = storage.saveConfig({ ...cfg, services: [...cfg.services, brokenHttp] });
+    const repaired = saved.services.find((s) => s.id === 'svc-ezt-legacy')!;
+    expect(repaired.threshold.mode).toBe('absolute');
+    expect(repaired.threshold.warningValue).toBe(1500);
+    expect(repaired.threshold.criticalValue).toBe(2000);
+  });
 });

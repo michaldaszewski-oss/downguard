@@ -193,7 +193,7 @@ export const UpdatesChangelogPanel: React.FC<UpdatesChangelogPanelProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
               <span className="metric-number mono" data-testid="current-app-version">
-                v{status?.currentVersion ?? '1.1.1'}
+                v{status?.currentVersion ?? '1.1.3'}
               </span>
               <span className={`status-chip ${statusChipClass}`}>
                 {PHASE_LABELS[phase]}

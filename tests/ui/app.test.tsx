@@ -405,4 +405,55 @@ describe('DownGuard UI — dashboard, alerty, personalizacja layoutu i motywów'
     expect(screen.getByTestId('btn-install-update')).toBeInTheDocument();
     expect(screen.getByText(/Testowa nowa wersja z GitHub/i)).toBeInTheDocument();
   });
+
+  it('pozwala prosto dodać stronę HTTPS (curl) np. ezt.lpr.com z progiem 2000 ms oraz czujkę Ping bez błędnych limitów', async () => {
+    const { bridge } = installMockBridge();
+    render(<App />);
+
+    await screen.findByTestId('grid-canvas');
+    fireEvent.click(screen.getByRole('button', { name: /Dodaj usługę/i }));
+
+    // Switch to tab 2: Prosty Ping / HTTPS (curl)
+    fireEvent.click(await screen.findByTestId('modal-tab-simple-net'));
+    expect(screen.getByTestId('simple-net-panel')).toBeInTheDocument();
+
+    // Enter bare domain ezt.lpr.com and 2000 ms warning threshold
+    const targetInput = screen.getByTestId('simple-target-input');
+    fireEvent.change(targetInput, { target: { value: 'ezt.lpr.com' } });
+    expect(screen.getByLabelText(/Nazwa wyświetlana/i)).toHaveValue('ezt.lpr.com');
+
+    const warnInput = screen.getByLabelText(/Próg ostrzeżenia/i);
+    fireEvent.change(warnInput, { target: { value: '2000' } });
+
+    const submitButtons = screen.getAllByRole('button', { name: /Dodaj usługę/i });
+    fireEvent.click(submitButtons[submitButtons.length - 1]);
+
+    await waitFor(() => {
+      expect(bridge.addService).toHaveBeenCalled();
+    });
+
+    const addedSvc = vi.mocked(bridge.addService).mock.calls[0][0];
+    expect(addedSvc.providerType).toBe('http');
+    expect(addedSvc.providerConfig.targetUrl).toBe('https://ezt.lpr.com');
+    expect(addedSvc.threshold.mode).toBe('absolute');
+    expect(addedSvc.threshold.warningValue).toBe(2000);
+    expect(addedSvc.threshold.criticalValue).toBeGreaterThanOrEqual(2000);
+
+    // Also test adding a simple Ping monitor
+    fireEvent.click(screen.getByRole('button', { name: /Dodaj usługę/i }));
+    fireEvent.click(await screen.findByTestId('modal-tab-simple-net'));
+    fireEvent.click(screen.getByTestId('net-mode-ping'));
+    fireEvent.change(screen.getByTestId('simple-target-input'), { target: { value: '8.8.8.8' } });
+    const submitButtons2 = screen.getAllByRole('button', { name: /Dodaj usługę/i });
+    fireEvent.click(submitButtons2[submitButtons2.length - 1]);
+
+    await waitFor(() => {
+      expect(bridge.addService).toHaveBeenCalledTimes(2);
+    });
+    const pingSvc = vi.mocked(bridge.addService).mock.calls[1][0];
+    expect(pingSvc.providerType).toBe('ping');
+    expect(pingSvc.providerConfig.pingHost).toBe('8.8.8.8');
+    expect(pingSvc.threshold.mode).toBe('absolute');
+    expect(pingSvc.threshold.warningValue).toBe(200);
+  });
 });

@@ -2,6 +2,33 @@
 
 Wszystkie istotne zmiany w aplikacji **DownGuard** są dokumentowane w tym pliku zgodnie z zasadami [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/) oraz [Semantic Versioning](https://semver.org/).
 
+## [1.1.3] - 2026-11-26
+
+### Nowości
+- **Uproszczone dodawanie czujek (2 główne ścieżki)**:
+  - **1. Gotowe z katalogu API**: szybki wybór z katalogu i wyszukiwarki online (KSeF, e-Doręczenia, ePUAP, BLIK, Cloudflare, GitHub, Downdetector API) w 2 kliknięciach.
+  - **2. Prosty Ping / HTTPS (curl)**: dedykowany, przejrzysty formularz do monitorowania własnych stron WWW (próba HTTPS `GET` / `HEAD` jak `curl -I` z automatycznym dodawaniem `https://`) oraz serwerów/IP (**Ping ICMP** i **TCP Ping** na wybrany port).
+  - Sekcja **Zaawansowane (RSS / JSON)** pozostaje dostępna w osobnej zakładce.
+
+### Poprawki
+- **Naprawa fałszywych ostrzeżeń dla czujek HTTPS / Ping (np. `ezt.lpr.com` przy ~200 ms i progu 2000 ms)**:
+  - Zmiana typu czujki na `HTTPS / curl` lub `Ping` automatycznie ustawia właściwe progi w milisekundach i tryb bezwzględny (`absolute`) zamiast pozostawiać domyślne wartości `1` / `3` i tryb mnożnika z szablonu Statuspage.
+  - Usunięto sztuczną bazę `150 ms` w `HttpPingProvider`, która mogła wyzwalać fałszywe alarmy mnożnikowe.
+  - Automatyczna naprawa wcześniej zapisanych czujek HTTP/Ping w `config.json`, które odziedziczyły błędny próg `1 ms` lub `3 ms`.
+  - Na kartach usług w stanie Ostrzeżenie/Krytyczny wyświetlany jest teraz dokładny **powód** wywołania alarmu.
+
+## [1.1.2] - 2026-11-26
+
+### Poprawki
+- **Naprawa automatycznej aktualizacji na Windows 11**:
+  - Zapis skryptu `apply-update.ps1` w kodowaniu **UTF-8 z BOM**, dzięki czemu Windows PowerShell 5.1 poprawnie obsługuje polskie znaki w nazwach katalogów użytkownika (np. `C:\Users\Michał\...`).
+  - Oczekiwanie na zakończenie nie tylko procesu głównego, ale także **wszystkich procesów pomocniczych Electron (`DownGuard.exe`)** przed podmianą plików, eliminując blokady plików przy nadpisywaniu.
+  - Szybkie rozpakowywanie archiwum przez `[System.IO.Compression.ZipFile]` (z zapasowym `Expand-Archive`), bezpieczne kopiowanie przez `robocopy.exe` z ponawianiem (`/R:12 /W:1`) oraz automatyczne odblokowywanie plików `Unblock-File`.
+  - Gwarantowane ponowne uruchomienie aplikacji także w razie błędu oraz zapis diagnostycznego logu `%TEMP%\downguard-updates\last-update.log` z prezentacją ewentualnego błędu w UI.
+- **Opóźniony i rozłożony w czasie start monitoringu czujek**:
+  - Po uruchomieniu aplikacji zapisane czujki nie testują już połączeń natychmiast ani wszystkie naraz — startują z **5-sekundowym opóźnieniem** i są odseparowane od siebie o **minimum 1,5 sekundy** (≥ 1 s), a ich cykliczne odpytywanie zachowuje ten odstęp.
+  - Ręczne odświeżenie wszystkich usług („Sprawdź”) również uruchamia czujki sekwencyjnie z odstępem co najmniej 1,5 s między kolejnymi testami.
+
 ## [1.1.1] - 2026-11-26
 
 ### Test aktualizacji

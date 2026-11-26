@@ -1,10 +1,18 @@
 import http from 'node:http';
 import { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DEFAULT_THRESHOLD_HTTP, DEFAULT_THRESHOLD_REPORTS, DEFAULT_THRESHOLD_STATUSPAGE } from '../../electron/core/catalog';
+import {
+  DEFAULT_THRESHOLD_HTTP,
+  DEFAULT_THRESHOLD_PING,
+  DEFAULT_THRESHOLD_REPORTS,
+  DEFAULT_THRESHOLD_STATUSPAGE,
+  createDefaultNotifications,
+} from '../../electron/core/catalog';
+import { evaluateSample } from '../../electron/core/evaluator';
 import { CustomJsonProvider } from '../../electron/core/providers/customJson';
 import { DowndetectorApiProvider } from '../../electron/core/providers/downdetectorApi';
-import { HttpPingProvider } from '../../electron/core/providers/httpPing';
+import { HttpPingProvider, normalizeHttpTargetUrl } from '../../electron/core/providers/httpPing';
+import { extractPingTarget, parsePingLatencyMs, PingProvider } from '../../electron/core/providers/ping';
 import { RssFeedProvider } from '../../electron/core/providers/rssFeed';
 import { SimulatorProvider } from '../../electron/core/providers/simulator';
 import { StatuspageProvider } from '../../electron/core/providers/statuspage';
@@ -371,5 +379,71 @@ describe('Providers — testy integracyjne przez lokalny serwer HTTP', () => {
     sim.clearSpike('sim-1');
     const recovered = await sim.fetchSample(svc, ctx);
     expect(recovered.providerStatus).toBe('none');
+  });
+
+  it('HttpPingProvider normalizuje gołą domenę do https://, nie używa sztucznej bazy i przy 200 ms / progu 2000 ms zwraca OK', async () => {
+    expect(normalizeHttpTargetUrl('ezt.lpr.com')).toBe('https://ezt.lpr.com');
+    expect(normalizeHttpTargetUrl('http://localhost:8080/health')).toBe('http://localhost:8080/health');
+
+    const provider = new HttpPingProvider();
+    const svc: ServiceMonitor = {
+      id: 'http-ezt',
+      name: 'ezt.lpr.com',
+      category: 'Strony / HTTPS',
+      providerType: 'http',
+      enabled: true,
+      muted: false,
+      pollIntervalSec: 60,
+      unitLabel: 'ms',
+      providerConfig: { targetUrl: `${baseUrl}/ping-ok`, httpMethod: 'HEAD', expectedStatus: 0, timeoutMs: 3000 },
+      threshold: { ...DEFAULT_THRESHOLD_HTTP, warningValue: 2000, criticalValue: 4000 },
+    };
+
+    const sample = await provider.fetchSample(svc, {
+      downdetectorApi: { baseUrl: '', clientId: '', clientSecret: '', defaultCountryDomain: 'downdetector.pl' },
+    });
+    expect(sample.baselineValue).toBe(0);
+    expect(sample.providerStatus).toBe('none');
+
+    // Simulate 200ms response with 2000ms warning threshold -> must be 'ok' with zero alerts
+    const evalRes = evaluateSample(
+      svc,
+      undefined,
+      { ...sample, currentValue: 200 },
+      createDefaultNotifications(),
+    );
+    expect(evalRes.nextState.status).toBe('ok');
+    expect(evalRes.alert).toBeNull();
+  });
+
+  it('PingProvider parsuje host/port, wyniki ping PL/EN oraz wykonuje realny TCP ping', async () => {
+    expect(extractPingTarget('https://ezt.lpr.com/login')).toEqual({ host: 'ezt.lpr.com', port: undefined });
+    expect(extractPingTarget('ezt.lpr.com:443')).toEqual({ host: 'ezt.lpr.com', port: 443 });
+    expect(parsePingLatencyMs('Odpowiedź z 8.8.8.8: bajtów=32 czas=23 ms TTL=118')).toBe(23);
+    expect(parsePingLatencyMs('Reply from 1.1.1.1: bytes=32 time<1ms TTL=56')).toBe(1);
+    expect(parsePingLatencyMs('64 bytes from 1.1.1.1: icmp_seq=1 ttl=57 time=14.6 ms')).toBe(15);
+
+    const addr = server.address() as AddressInfo;
+    const provider = new PingProvider();
+    const svc: ServiceMonitor = {
+      id: 'ping-tcp',
+      name: 'Local TCP Ping',
+      category: 'Sieć / Ping',
+      providerType: 'ping',
+      enabled: true,
+      muted: false,
+      pollIntervalSec: 60,
+      unitLabel: 'ms',
+      providerConfig: { pingHost: '127.0.0.1', pingMethod: 'tcp', pingPort: addr.port, timeoutMs: 3000 },
+      threshold: { ...DEFAULT_THRESHOLD_PING },
+    };
+
+    const sample = await provider.fetchSample(svc, {
+      downdetectorApi: { baseUrl: '', clientId: '', clientSecret: '', defaultCountryDomain: 'downdetector.pl' },
+    });
+    expect(sample.providerStatus).toBe('none');
+    expect(sample.baselineValue).toBe(0);
+    expect(sample.currentValue).toBeGreaterThanOrEqual(1);
+    expect(sample.message).toContain(`TCP :${addr.port}`);
   });
 });

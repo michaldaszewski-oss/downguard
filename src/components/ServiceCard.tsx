@@ -148,6 +148,21 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
 
       {!isCompact && <p className="card-message">{state.message}</p>}
 
+      {!isCompact &&
+        (state.status === 'warning' || state.status === 'critical') &&
+        state.triggeredReasons.length > 0 && (
+          <p
+            className="card-message"
+            style={{
+              color: state.status === 'critical' ? 'var(--status-critical)' : 'var(--status-warning)',
+              fontWeight: 600,
+              marginTop: -4,
+            }}
+          >
+            Powód: {state.triggeredReasons.join(' · ')}
+          </p>
+        )}
+
       {cardElements.showIndicators && !isCompact && state.indicators.length > 0 && (
         <div className="indicators-list">
           {state.indicators.slice(0, 4).map((ind, idx) => (

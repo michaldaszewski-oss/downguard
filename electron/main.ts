@@ -252,8 +252,11 @@ function registerIpcHandlers(eng: MonitorEngine, upd: UpdateManager): void {
   ipcMain.handle('downguard:update-check', () => upd.checkForUpdates());
   ipcMain.handle('downguard:update-download', () => upd.downloadUpdate());
   ipcMain.handle('downguard:update-install', () => {
-    updateInstallTriggered = true;
-    return upd.installDownloadedUpdate();
+    const res = upd.installDownloadedUpdate();
+    if (res.started) {
+      updateInstallTriggered = true;
+    }
+    return res;
   });
 
   ipcMain.handle('downguard:open-external', async (_e, url: string) => {
@@ -320,7 +323,15 @@ app.whenReady().then(() => {
     executablePath: process.execPath,
     onRequestQuit: () => {
       isQuitting = true;
+      updateInstallTriggered = true;
+      engine?.stop();
+      updater?.stop();
+      if (tray) {
+        tray.destroy();
+        tray = null;
+      }
       app.quit();
+      setTimeout(() => app.exit(0), 1500).unref();
     },
   });
 

@@ -1,7 +1,32 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createDefaultConfig, createDefaultLayout, createDefaultNotifications, THEME_PRESETS } from './catalog';
-import { AlertEvent, AppConfig, LayoutProfile } from './types';
+import { AlertEvent, AppConfig, LayoutProfile, ServiceMonitor } from './types';
+
+function sanitizeService(svc: ServiceMonitor): ServiceMonitor {
+  if (svc.providerType !== 'http' && svc.providerType !== 'ping') {
+    return svc;
+  }
+  const t = { ...svc.threshold };
+  let changed = false;
+
+  // Repair leftover Statuspage defaults (warningValue=1 or criticalValue=3) paired with ms thresholds
+  if (t.warningValue > 0 && t.warningValue <= 5 && t.criticalValue >= 500) {
+    t.warningValue = Math.round(t.criticalValue * 0.75);
+    changed = true;
+  } else if (t.warningValue >= 500 && t.criticalValue > 0 && t.criticalValue <= 10) {
+    t.criticalValue = Math.round(t.warningValue * 2);
+    changed = true;
+  }
+
+  // Latency monitors should evaluate absolute ms thresholds unless user explicitly configured ratio-only
+  if (t.mode === 'both' && t.minReportsForRatio <= 15) {
+    t.mode = 'absolute';
+    changed = true;
+  }
+
+  return changed ? { ...svc, threshold: t } : svc;
+}
 
 export class ConfigStorage {
   private readonly configPath: string;
@@ -55,7 +80,8 @@ export class ConfigStorage {
 
 export function normalizeConfig(input: Partial<AppConfig>): AppConfig {
   const defaults = createDefaultConfig();
-  const services = Array.isArray(input.services) ? input.services : defaults.services;
+  const rawServices = Array.isArray(input.services) ? input.services : defaults.services;
+  const services = rawServices.map(sanitizeService);
   const serviceIds = services.map((s) => s.id);
 
   const notifications = {
