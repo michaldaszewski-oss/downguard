@@ -382,13 +382,13 @@ describe('Providers — testy integracyjne przez lokalny serwer HTTP', () => {
   });
 
   it('HttpPingProvider normalizuje gołą domenę do https://, nie używa sztucznej bazy i przy 200 ms / progu 2000 ms zwraca OK', async () => {
-    expect(normalizeHttpTargetUrl('ezt.lpr.com')).toBe('https://ezt.lpr.com');
+    expect(normalizeHttpTargetUrl('example.com')).toBe('https://example.com');
     expect(normalizeHttpTargetUrl('http://localhost:8080/health')).toBe('http://localhost:8080/health');
 
     const provider = new HttpPingProvider();
     const svc: ServiceMonitor = {
-      id: 'http-ezt',
-      name: 'ezt.lpr.com',
+      id: 'http-example',
+      name: 'example.com',
       category: 'Strony / HTTPS',
       providerType: 'http',
       enabled: true,
@@ -417,8 +417,8 @@ describe('Providers — testy integracyjne przez lokalny serwer HTTP', () => {
   });
 
   it('PingProvider parsuje host/port, wyniki ping PL/EN oraz wykonuje realny TCP ping', async () => {
-    expect(extractPingTarget('https://ezt.lpr.com/login')).toEqual({ host: 'ezt.lpr.com', port: undefined });
-    expect(extractPingTarget('ezt.lpr.com:443')).toEqual({ host: 'ezt.lpr.com', port: 443 });
+    expect(extractPingTarget('https://example.com/login')).toEqual({ host: 'example.com', port: undefined });
+    expect(extractPingTarget('example.com:443')).toEqual({ host: 'example.com', port: 443 });
     expect(parsePingLatencyMs('Odpowiedź z 8.8.8.8: bajtów=32 czas=23 ms TTL=118')).toBe(23);
     expect(parsePingLatencyMs('Reply from 1.1.1.1: bytes=32 time<1ms TTL=56')).toBe(1);
     expect(parsePingLatencyMs('64 bytes from 1.1.1.1: icmp_seq=1 ttl=57 time=14.6 ms')).toBe(15);

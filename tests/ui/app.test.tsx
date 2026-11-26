@@ -406,7 +406,7 @@ describe('DownGuard UI — dashboard, alerty, personalizacja layoutu i motywów'
     expect(screen.getByText(/Testowa nowa wersja z GitHub/i)).toBeInTheDocument();
   });
 
-  it('pozwala prosto dodać stronę HTTPS (curl) np. ezt.lpr.com z progiem 2000 ms oraz czujkę Ping bez błędnych limitów', async () => {
+  it('pozwala prosto dodać stronę HTTPS (curl) np. example.com z progiem 2000 ms oraz czujkę Ping bez błędnych limitów', async () => {
     const { bridge } = installMockBridge();
     render(<App />);
 
@@ -417,10 +417,10 @@ describe('DownGuard UI — dashboard, alerty, personalizacja layoutu i motywów'
     fireEvent.click(await screen.findByTestId('modal-tab-simple-net'));
     expect(screen.getByTestId('simple-net-panel')).toBeInTheDocument();
 
-    // Enter bare domain ezt.lpr.com and 2000 ms warning threshold
+    // Enter bare domain example.com and 2000 ms warning threshold
     const targetInput = screen.getByTestId('simple-target-input');
-    fireEvent.change(targetInput, { target: { value: 'ezt.lpr.com' } });
-    expect(screen.getByLabelText(/Nazwa wyświetlana/i)).toHaveValue('ezt.lpr.com');
+    fireEvent.change(targetInput, { target: { value: 'example.com' } });
+    expect(screen.getByLabelText(/Nazwa wyświetlana/i)).toHaveValue('example.com');
 
     const warnInput = screen.getByLabelText(/Próg ostrzeżenia/i);
     fireEvent.change(warnInput, { target: { value: '2000' } });
@@ -434,7 +434,7 @@ describe('DownGuard UI — dashboard, alerty, personalizacja layoutu i motywów'
 
     const addedSvc = vi.mocked(bridge.addService).mock.calls[0][0];
     expect(addedSvc.providerType).toBe('http');
-    expect(addedSvc.providerConfig.targetUrl).toBe('https://ezt.lpr.com');
+    expect(addedSvc.providerConfig.targetUrl).toBe('https://example.com');
     expect(addedSvc.threshold.mode).toBe('absolute');
     expect(addedSvc.threshold.warningValue).toBe(2000);
     expect(addedSvc.threshold.criticalValue).toBeGreaterThanOrEqual(2000);

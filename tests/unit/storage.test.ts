@@ -75,11 +75,11 @@ describe('ConfigStorage — trwałość atomowa i normalizacja profili', () => {
 
     const brokenHttp = {
       ...cfg.services[0],
-      id: 'svc-ezt-legacy',
-      name: 'ezt.lpr.com',
+      id: 'svc-http-legacy',
+      name: 'example.com',
       providerType: 'http' as const,
       unitLabel: 'ms',
-      providerConfig: { targetUrl: 'https://ezt.lpr.com', expectedStatus: 200, timeoutMs: 8000 },
+      providerConfig: { targetUrl: 'https://example.com', expectedStatus: 200, timeoutMs: 8000 },
       threshold: {
         mode: 'both' as const,
         warningValue: 1,
@@ -94,7 +94,7 @@ describe('ConfigStorage — trwałość atomowa i normalizacja profili', () => {
     };
 
     const saved = storage.saveConfig({ ...cfg, services: [...cfg.services, brokenHttp] });
-    const repaired = saved.services.find((s) => s.id === 'svc-ezt-legacy')!;
+    const repaired = saved.services.find((s) => s.id === 'svc-http-legacy')!;
     expect(repaired.threshold.mode).toBe('absolute');
     expect(repaired.threshold.warningValue).toBe(1500);
     expect(repaired.threshold.criticalValue).toBe(2000);

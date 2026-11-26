@@ -2,6 +2,12 @@
 
 Wszystkie istotne zmiany w aplikacji **DownGuard** są dokumentowane w tym pliku zgodnie z zasadami [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/) oraz [Semantic Versioning](https://semver.org/).
 
+## [1.1.6] - 2026-11-26
+
+### Zmiany
+- **Formularze czujek**: zmieniono przykładowe podpowiedzi adresów stron w formularzach (`HTTPS / curl`, `Ping`, `Źródła i Kopia`) na ogólny adres `example.com`.
+- **Wydanie gotowe do testu nowego aktualizatora `DownGuardUpdater.exe`** (`v1.1.5 → v1.1.6`).
+
 ## [1.1.5] - 2026-11-26
 
 ### Nowości / Naprawa auto-aktualizacji
@@ -28,7 +34,7 @@ Wszystkie istotne zmiany w aplikacji **DownGuard** są dokumentowane w tym pliku
   - Sekcja **Zaawansowane (RSS / JSON)** pozostaje dostępna w osobnej zakładce.
 
 ### Poprawki
-- **Naprawa fałszywych ostrzeżeń dla czujek HTTPS / Ping (np. `ezt.lpr.com` przy ~200 ms i progu 2000 ms)**:
+- **Naprawa fałszywych ostrzeżeń dla czujek HTTPS / Ping (np. `example.com` przy ~200 ms i progu 2000 ms)**:
   - Zmiana typu czujki na `HTTPS / curl` lub `Ping` automatycznie ustawia właściwe progi w milisekundach i tryb bezwzględny (`absolute`) zamiast pozostawiać domyślne wartości `1` / `3` i tryb mnożnika z szablonu Statuspage.
   - Usunięto sztuczną bazę `150 ms` w `HttpPingProvider`, która mogła wyzwalać fałszywe alarmy mnożnikowe.
   - Automatyczna naprawa wcześniej zapisanych czujek HTTP/Ping w `config.json`, które odziedziczyły błędny próg `1 ms` lub `3 ms`.

@@ -1,6 +1,6 @@
 {
   "name": "downguard",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "description": "Desktopowa aplikacja do monitorowania usług (Statuspage, KSeF Latarnia, Prosty Ping, HTTPS/curl, RSS, JSON) z konfigurowalnymi progami, powiadomieniami, osobnym natywnym aktualizatorem z GitHub i pełną personalizacją layoutu.",
   "main": "dist-electron/main.js",
   "author": "michaldaszewski-oss",

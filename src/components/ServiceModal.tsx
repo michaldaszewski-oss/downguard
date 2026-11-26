@@ -538,7 +538,7 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
                   2. Prosty Ping / HTTPS (curl)
                 </strong>
                 <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
-                  Wpisz adres strony (np. ezt.lpr.com) lub IP i limit czasu w ms
+                  Wpisz adres strony (np. example.com) lub IP i limit czasu w ms
                 </span>
               </button>
 
@@ -821,13 +821,13 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
                           id="simple-http-url"
                           type="text"
                           required
-                          placeholder="np. ezt.lpr.com lub https://ezt.lpr.com"
+                          placeholder="np. example.com lub https://example.com"
                           value={form.providerConfig.targetUrl ?? ''}
                           onChange={(e) => handleSimpleTargetChange(e.target.value)}
                           data-testid="simple-target-input"
                         />
                         <span className="field-hint">
-                          Jeśli wpiszesz samą domenę (np. <code>ezt.lpr.com</code>), automatycznie użyjemy <code>https://ezt.lpr.com</code>.
+                          Jeśli wpiszesz samą domenę (np. <code>example.com</code>), automatycznie użyjemy <code>https://example.com</code>.
                         </span>
                       </div>
 
@@ -836,7 +836,7 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
                         <input
                           id="svc-name"
                           type="text"
-                          placeholder="np. EZT LPR"
+                          placeholder="np. Moja strona (example.com)"
                           value={form.name}
                           onChange={(e) => setForm({ ...form, name: e.target.value })}
                         />
@@ -954,13 +954,13 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
                           id="simple-ping-host"
                           type="text"
                           required
-                          placeholder="np. ezt.lpr.com, 8.8.8.8 lub 192.168.1.1"
+                          placeholder="np. example.com, 8.8.8.8 lub 192.168.1.1"
                           value={form.providerConfig.pingHost ?? ''}
                           onChange={(e) => handleSimpleTargetChange(e.target.value)}
                           data-testid="simple-target-input"
                         />
                         <span className="field-hint">
-                          Możesz wpisać domenę, adres IP lub <code>host:port</code> (np. <code>ezt.lpr.com:443</code> dla TCP ping).
+                          Możesz wpisać domenę, adres IP lub <code>host:port</code> (np. <code>example.com:443</code> dla TCP ping).
                         </span>
                       </div>
 
@@ -969,7 +969,7 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
                         <input
                           id="svc-name"
                           type="text"
-                          placeholder="np. Ping EZT / Brama DNS"
+                          placeholder="np. Ping example.com / Brama DNS"
                           value={form.name}
                           onChange={(e) => setForm({ ...form, name: e.target.value })}
                         />
@@ -1278,7 +1278,7 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
                         <input
                           id="cfg-http-url"
                           type="text"
-                          placeholder="https://ezt.lpr.com"
+                          placeholder="https://example.com"
                           value={form.providerConfig.targetUrl ?? ''}
                           onChange={(e) =>
                             setForm({
@@ -1336,7 +1336,7 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
                         <input
                           id="cfg-ping-host"
                           type="text"
-                          placeholder="ezt.lpr.com"
+                          placeholder="example.com"
                           value={form.providerConfig.pingHost ?? ''}
                           onChange={(e) =>
                             setForm({

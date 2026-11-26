@@ -121,17 +121,17 @@ describe('UpdateManager — semver, changelog, pobieranie z GitHub i weryfikacja
     const md = fs.readFileSync(changelogPath, 'utf8');
     const entries = parseChangelogMarkdown(md);
 
-    expect(entries.length).toBeGreaterThanOrEqual(7);
-    expect(entries[0].version).toBe('1.1.5');
-    expect(entries[0].body).toContain('DownGuardUpdater.exe');
-    expect(entries[1].version).toBe('1.1.4');
-    expect(entries[1].body).toContain('Tylko darmowe API');
-    expect(entries[2].version).toBe('1.1.3');
-    expect(entries[2].body).toContain('Prosty Ping / HTTPS (curl)');
-    expect(entries[3].version).toBe('1.1.2');
-    expect(entries[4].version).toBe('1.1.1');
-    expect(entries[5].version).toBe('1.1.0');
-    expect(entries[6].version).toBe('1.0.0');
+    expect(entries.length).toBeGreaterThanOrEqual(8);
+    expect(entries[0].version).toBe('1.1.6');
+    expect(entries[0].body).toContain('example.com');
+    expect(entries[1].version).toBe('1.1.5');
+    expect(entries[1].body).toContain('DownGuardUpdater.exe');
+    expect(entries[2].version).toBe('1.1.4');
+    expect(entries[3].version).toBe('1.1.3');
+    expect(entries[4].version).toBe('1.1.2');
+    expect(entries[5].version).toBe('1.1.1');
+    expect(entries[6].version).toBe('1.1.0');
+    expect(entries[7].version).toBe('1.0.0');
   });
 
   it('generuje bezpieczny skrypt PowerShell dla Windows (polskie ścieżki, procesy pomocnicze, ZipFile, robocopy, restart przy błędzie)', () => {

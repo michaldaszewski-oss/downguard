@@ -49,7 +49,7 @@ export const ApiSettings: React.FC<ApiSettingsProps> = ({
               },
               {
                 title: 'Prosty Ping (ICMP / TCP) oraz próba HTTPS / curl',
-                desc: 'Bezpośrednie pomiary czasu odpowiedzi w ms i kodów HTTP dla dowolnej strony (np. ezt.lpr.com) lub adresu IP.',
+                desc: 'Bezpośrednie pomiary czasu odpowiedzi w ms i kodów HTTP dla dowolnej strony (np. example.com) lub adresu IP.',
               },
               {
                 title: 'Darmowe kanały RSS / Atom i doniesienia o awariach',
