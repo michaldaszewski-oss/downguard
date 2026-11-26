@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   FlaskConical,
   Globe,
-  KeyRound,
   Layers,
   Loader2,
   Rss,
@@ -38,7 +37,6 @@ interface ServiceModalProps {
   initialService: ServiceMonitor | null;
   presets: ServicePreset[];
   defaultDomain: DowndetectorDomain;
-  hasDowndetectorApi: boolean;
   onClose: () => void;
   onSave: (service: ServiceMonitor) => Promise<void>;
   onTestConnection: (
@@ -48,7 +46,7 @@ interface ServiceModalProps {
 }
 
 type ModalTab = 'catalog' | 'simple-net' | 'advanced';
-type CatalogFilter = 'all' | 'gov' | 'poland' | 'statuspage' | 'downdetector-api';
+type CatalogFilter = 'all' | 'gov' | 'poland' | 'statuspage';
 
 function normalizeSearch(text: string): string {
   return text
@@ -148,7 +146,6 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
   initialService,
   presets,
   defaultDomain,
-  hasDowndetectorApi,
   onClose,
   onSave,
   onTestConnection,
@@ -175,10 +172,10 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
   const filteredPresets = useMemo(() => {
     const q = normalizeSearch(presetQuery.trim());
     return presets.filter((p) => {
+      if (p.providerType === 'downdetector-api') return false;
       if (catalogFilter === 'gov' && p.category !== 'Administracja PL') return false;
       if (catalogFilter === 'poland' && !p.category.includes('PL')) return false;
       if (catalogFilter === 'statuspage' && p.providerType !== 'statuspage') return false;
-      if (catalogFilter === 'downdetector-api' && p.providerType !== 'downdetector-api') return false;
       if (!q) return true;
       const haystack = normalizeSearch(
         `${p.name} ${p.category} ${p.description} ${p.downdetectorSlug ?? ''} ${PROVIDER_LABELS[p.providerType]}`,
@@ -292,7 +289,7 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
     setTestResult(null);
   };
 
-  const applyQuickCustom = (mode: 'rss' | 'downdetector-api' | 'http' | 'ping') => {
+  const applyQuickCustom = (mode: 'rss' | 'http' | 'ping') => {
     const rawName = presetQuery.trim();
     if (!rawName) return;
     const slug = slugify(rawName);
@@ -341,7 +338,7 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
         threshold: { ...DEFAULT_THRESHOLD_PING },
       }));
       setActiveTab('simple-net');
-    } else if (mode === 'rss') {
+    } else {
       setForm((prev) => ({
         ...prev,
         name: `${rawName} (Darmowy monitor RSS)`,
@@ -358,19 +355,6 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
           keywordFilter: '',
         },
         threshold: { ...DEFAULT_THRESHOLD_NEWS_RSS },
-      }));
-    } else {
-      setForm((prev) => ({
-        ...prev,
-        name: `${rawName} (Downdetector API)`,
-        category: 'Downdetector',
-        providerType: 'downdetector-api',
-        unitLabel: 'zgłoszeń',
-        downdetectorSlug: slug,
-        downdetectorDomain: defaultDomain,
-        pollIntervalSec: 120,
-        providerConfig: { ...prev.providerConfig, companyId: '' },
-        threshold: { ...DEFAULT_THRESHOLD_REPORTS },
       }));
     }
     setTestResult(null);
@@ -530,7 +514,7 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
                   1. Gotowe z katalogu API
                 </strong>
                 <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
-                  KSeF, e-Doręczenia, ePUAP, BLIK, Cloudflare, GitHub, Downdetector API
+                  KSeF, e-Doręczenia, ePUAP, BLIK, Cloudflare, GitHub — 100% darmowe bez logowania
                 </span>
               </button>
 
@@ -588,7 +572,7 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <strong style={{ fontSize: '0.86rem' }}>
-                        Wybierz gotową usługę ({filteredPresets.length} w katalogu)
+                        Wybierz gotową usługę ({filteredPresets.length} darmowych w katalogu)
                       </strong>
                       <div className="search-wrap" style={{ flex: 1, maxWidth: 380 }}>
                         <Search size={14} />
@@ -612,7 +596,6 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
                             ['gov', 'e-Urząd / KSeF / ePUAP'],
                             ['poland', 'Polska / Banki / BLIK'],
                             ['statuspage', 'Darmowe Statuspage'],
-                            ['downdetector-api', 'Downdetector API'],
                           ] as Array<[CatalogFilter, string]>
                         ).map(([key, label]) => (
                           <button
@@ -668,9 +651,7 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
                             Wyniki wyszukiwania online dla „{presetQuery.trim()}” ({onlineResults.length})
                           </strong>
                           <span className="field-hint">
-                            {hasDowndetectorApi
-                              ? 'Downdetector API + wykrywanie Statuspage + domeny'
-                              : 'Wykrywanie Statuspage + katalog firm/domen + RSS'}
+                            Darmowe źródła: Statuspage API + domeny HTTPS + Wikidata PL + RSS
                           </span>
                         </div>
                         <div className="catalog-list">
@@ -707,7 +688,7 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
                       >
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                           <Sparkles size={14} className="text-accent" />
-                          Szybki monitor dla <strong>„{presetQuery.trim()}”</strong>:
+                          Szybki darmowy monitor dla <strong>„{presetQuery.trim()}”</strong>:
                         </span>
                         <div className="toolbar-row">
                           <button
@@ -731,13 +712,6 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
                             data-testid="quick-create-rss"
                           >
                             <Rss size={13} /> RSS o awariach
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={() => applyQuickCustom('downdetector-api')}
-                          >
-                            <KeyRound size={13} /> Downdetector API
                           </button>
                         </div>
                       </div>
@@ -1161,9 +1135,8 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
                       <option value="http">Próba HTTPS / curl (czas odpowiedzi ms)</option>
                       <option value="ping">Prosty Ping sieciowy (ICMP / TCP)</option>
                       <option value="rss">Kanał RSS / Atom (darmowe doniesienia i statusy)</option>
-                      <option value="downdetector-api">Downdetector Enterprise API v2 (wymaga klucza)</option>
                       <option value="custom-json">Własny endpoint JSON</option>
-                      <option value="simulator">Symulator Downdetector (testy lokalne)</option>
+                      <option value="simulator">Symulator (testy lokalne)</option>
                     </select>
                   </div>
 
@@ -1225,29 +1198,6 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
                   <strong style={{ fontSize: '0.86rem' }}>
                     Konfiguracja źródła: {PROVIDER_LABELS[form.providerType]}
                   </strong>
-
-                  {form.providerType === 'downdetector-api' && (
-                    <div className="form-grid">
-                      <div className="field">
-                        <label htmlFor="cfg-company-id">Downdetector Company ID</label>
-                        <input
-                          id="cfg-company-id"
-                          type="text"
-                          placeholder="np. 1337"
-                          value={form.providerConfig.companyId ?? ''}
-                          onChange={(e) =>
-                            setForm({
-                              ...form,
-                              providerConfig: { ...form.providerConfig, companyId: e.target.value },
-                            })
-                          }
-                        />
-                        <span className="field-hint">
-                          Korzysta z poświadczeń OAuth2 z zakładki „API &amp; Kopia”.
-                        </span>
-                      </div>
-                    </div>
-                  )}
 
                   {form.providerType === 'statuspage' && (
                     <div className="field">
@@ -1660,7 +1610,7 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({
                     <div className="toggle-info">
                       <span className="toggle-title">Alertuj również przy oficjalnym statusie awarii dostawcy</span>
                       <span className="toggle-sub">
-                        Wyzwala ostrzeżenie/alarm, gdy Downdetector API lub Statuspage zgłosi status warning/danger.
+                        Wyzwala ostrzeżenie/alarm, gdy darmowe Statuspage API lub KSeF Latarnia zgłosi awarię.
                       </span>
                     </div>
                     <label className="switch">

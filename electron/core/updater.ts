@@ -598,7 +598,9 @@ export class UpdateManager extends EventEmitter {
     }
   }
 
-  installDownloadedUpdate(): { started: boolean; message: string } {
+  async installDownloadedUpdate(
+    opts: { skipQuitCallback?: boolean } = {},
+  ): Promise<{ started: boolean; message: string }> {
     const zipPath = this.status.downloadedFilePath;
     if (!zipPath || !fs.existsSync(zipPath)) {
       return { started: false, message: 'Brak pobranej paczki aktualizacji.' };
@@ -613,11 +615,91 @@ export class UpdateManager extends EventEmitter {
     }
 
     const tempBase = this.options.tempBaseDir ?? path.join(os.tmpdir(), 'downguard-updates');
+    fs.mkdirSync(tempBase, { recursive: true });
     const tempDir = path.dirname(zipPath);
     const stagingDir = path.join(tempDir, 'staging');
-    const scriptPath = path.join(tempDir, 'apply-update.ps1');
     const logPath = path.join(tempBase, 'last-update.log');
+    const targetVersion = this.status.availableVersion || 'latest';
 
+    // Preferred path: dedicated standalone native Go updater (DownGuardUpdater.exe)
+    // Zero PowerShell, zero ExecutionPolicy, zero UTF-8/ANSI issues, visible progress window!
+    const bundledUpdaterExe = path.join(this.options.installDir, 'DownGuardUpdater.exe');
+    if (fs.existsSync(bundledUpdaterExe)) {
+      const tempUpdaterExe = path.join(tempBase, `DownGuardUpdater-${targetVersion}.exe`);
+      const jobPath = path.join(tempBase, 'update-job.json');
+      const startedFile = path.join(tempBase, 'updater-started.txt');
+
+      try {
+        if (fs.existsSync(startedFile)) fs.rmSync(startedFile, { force: true });
+        fs.copyFileSync(bundledUpdaterExe, tempUpdaterExe);
+
+        const jobPayload = {
+          pid: process.pid,
+          targetVersion,
+          zipPath,
+          installDir: this.options.installDir,
+          executablePath: this.options.executablePath,
+          stagingDir,
+          logPath,
+          startedFile,
+        };
+        fs.writeFileSync(jobPath, JSON.stringify(jobPayload, null, 2), 'utf8');
+
+        let spawnError: Error | null = null;
+        const child = spawn(tempUpdaterExe, ['--job', jobPath], {
+          cwd: tempBase,
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: false,
+        });
+        child.once('error', (err) => {
+          spawnError = err;
+        });
+        child.unref();
+
+        // Wait up to 4.5s for DownGuardUpdater.exe to confirm startup via handshake file
+        // (skip waiting if Electron is already inside synchronous before-quit)
+        if (!opts.skipQuitCallback) {
+          const deadline = Date.now() + 4500;
+          let confirmed = false;
+          while (Date.now() < deadline) {
+            if (spawnError) break;
+            if (fs.existsSync(startedFile)) {
+              confirmed = true;
+              break;
+            }
+            await new Promise((r) => setTimeout(r, 100));
+          }
+
+          if (!confirmed) {
+            const detail = spawnError ? ` (${(spawnError as Error).message})` : '';
+            const errMsg = `Nie udało się uruchomić osobnego procesu aktualizatora DownGuardUpdater.exe${detail}. Sprawdź, czy antywirus nie zablokował pliku w ${tempBase}.`;
+            this.patchStatus({ phase: 'error', error: errMsg });
+            return { started: false, message: errMsg };
+          }
+        }
+
+        this.patchStatus({ phase: 'installing', error: null });
+
+        if (!opts.skipQuitCallback) {
+          setTimeout(() => {
+            this.options.onRequestQuit?.();
+          }, 250).unref();
+        }
+
+        return {
+          started: true,
+          message: `Uruchomiono osobny proces aktualizatora (DownGuardUpdater.exe) dla wersji v${targetVersion}.`,
+        };
+      } catch (err) {
+        const msg = `Błąd uruchamiania DownGuardUpdater.exe: ${err instanceof Error ? err.message : String(err)}`;
+        this.patchStatus({ phase: 'error', error: msg });
+        return { started: false, message: msg };
+      }
+    }
+
+    // Legacy fallback if DownGuardUpdater.exe is missing on disk
+    const scriptPath = path.join(tempDir, 'apply-update.ps1');
     const psScript = generateWindowsUpdaterScript({
       pid: process.pid,
       zipPath,
@@ -627,9 +709,8 @@ export class UpdateManager extends EventEmitter {
       logPath,
     });
 
-    // CRITICAL for Windows PowerShell 5.1: write UTF-8 WITH BOM (\uFEFF) so Polish characters in C:\Users\Michał\... decode properly!
     fs.writeFileSync(scriptPath, `\uFEFF${psScript}`, 'utf8');
-    this.patchStatus({ phase: 'installing' });
+    this.patchStatus({ phase: 'installing', error: null });
 
     const systemRoot = process.env.SystemRoot || 'C:\\Windows';
     const candidatePs = path.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
@@ -637,23 +718,24 @@ export class UpdateManager extends EventEmitter {
 
     const child = spawn(
       powershellBin,
-      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath],
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
       {
         detached: true,
         stdio: 'ignore',
-        windowsHide: true,
+        windowsHide: false,
       },
     );
     child.unref();
 
-    // Give IPC response and detached PowerShell startup a brief moment before terminating Electron
-    setTimeout(() => {
-      this.options.onRequestQuit?.();
-    }, 350).unref();
+    if (!opts.skipQuitCallback) {
+      setTimeout(() => {
+        this.options.onRequestQuit?.();
+      }, 350).unref();
+    }
 
     return {
       started: true,
-      message: `Rozpoczęto instalację wersji v${this.status.availableVersion} — aplikacja uruchomi się ponownie automatycznie.`,
+      message: `Rozpoczęto instalację wersji v${targetVersion} — aplikacja uruchomi się ponownie automatycznie.`,
     };
   }
 

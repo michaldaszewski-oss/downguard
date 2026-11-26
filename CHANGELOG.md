@@ -2,6 +2,23 @@
 
 Wszystkie istotne zmiany w aplikacji **DownGuard** są dokumentowane w tym pliku zgodnie z zasadami [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/) oraz [Semantic Versioning](https://semver.org/).
 
+## [1.1.5] - 2026-11-26
+
+### Nowości / Naprawa auto-aktualizacji
+- **Nowy, osobny natywny proces aktualizujący `DownGuardUpdater.exe` (Go win32-x64 — bez PowerShella!)**:
+  - Zamiast ukrytego skryptu PowerShell, obok `DownGuard.exe` dostarczany jest samodzielny, natywny program Windows **`DownGuardUpdater.exe`** (~2,5 MB, zero zależności, zero blokad ExecutionPolicy, natywne Unicode UTF-16 Win32 API dla polskich znaków i spacji w ścieżkach).
+  - **Potwierdzenie startu (handshake)**: `DownGuard.exe` kopiuje `DownGuardUpdater.exe` do `%TEMP%\downguard-updates\`, przekazuje zadanie przez UTF-8 `update-job.json` i **nie zamyka się**, dopóki osobny proces `DownGuardUpdater.exe` nie potwierdzi swojego uruchomienia.
+  - **Widoczne okno postępu aktualizacji**: użytkownik widzi na żywo postęp `[1/5]`–`[5/5]` (zamykanie procesów pomocniczych Electron przez Win32 API, natywne rozpakowanie ZIP, kopiowanie z ponawianiem i atomowym `.old`, odblokowanie plików i ponowne uruchomienie `DownGuard.exe`).
+  - **Wyraźna diagnostyka błędów**: w razie np. braku uprawnień do zapisu lub zablokowania pliku przez antywirus, aktualizator wyświetla natywne okno komunikatu Windows, zapisuje log `%TEMP%\downguard-updates\last-update.log` i ponownie uruchamia `DownGuard.exe`.
+
+## [1.1.4] - 2026-11-26
+
+### Zmiany
+- **Tylko darmowe API — usunięto płatną konfigurację Downdetector Enterprise (Client ID / Client Secret)**:
+  - Usunięto formularze logowania / kluczy API z zakładki ustawień (teraz **„Źródła i Kopia”**) oraz wszystkie płatne presety z katalogu (BLIK, Orange, Play, PKO BP, mBank, Allegro, InPost i Steam działają w 100% na darmowych źródłach bez konta i kluczy).
+  - Wyszukiwarka online i okno dodawania czujek opierają się wyłącznie na darmowych źródłach: **Statuspage API v2**, **API Latarnia KSeF MF**, **Prosty Ping (ICMP/TCP)**, **HTTPS / curl**, **RSS/Atom** oraz **własnym JSON**.
+  - Zachowano wybór domeny regionalnej (`downdetector.pl`, `.com`, itd.) dla szybkich linków podglądu w przeglądarce.
+
 ## [1.1.3] - 2026-11-26
 
 ### Nowości

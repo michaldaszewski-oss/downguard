@@ -617,9 +617,6 @@ export const App: React.FC = () => {
                 onChangeApiConfig={(downdetectorApi) =>
                   void persistConfig({ ...config, downdetectorApi })
                 }
-                onTestApi={(cfg) => getBridge().testDowndetectorApi(cfg)}
-                onSearchCompanies={(q) => getBridge().searchDowndetectorCompanies(q)}
-                onQuickAddCompany={handleSaveService}
                 onExportFullConfig={handleExportFullConfig}
                 onImportFullConfig={handleImportFullConfig}
                 onResetAllConfig={handleResetAllConfig}
@@ -738,7 +735,7 @@ export const App: React.FC = () => {
               onClick={() => setActivePage('updates')}
               title="Otwórz Changelog i informacje o wersji"
             >
-              DownGuard v{updateStatus?.currentVersion ?? '1.1.3'} · Usługi: {config.services.length} ·
+              DownGuard v{updateStatus?.currentVersion ?? '1.1.5'} · Usługi: {config.services.length} ·
               Niepotwierdzone alerty: {unreadAlerts}
             </button>
           </div>
@@ -775,9 +772,6 @@ export const App: React.FC = () => {
           initialService={editingService}
           presets={presets}
           defaultDomain={config.downdetectorApi.defaultCountryDomain}
-          hasDowndetectorApi={Boolean(
-            config.downdetectorApi.clientId && config.downdetectorApi.clientSecret,
-          )}
           onClose={() => setModalOpen(false)}
           onSave={handleSaveService}
           onTestConnection={(svc) => getBridge().testServiceConnection(svc)}

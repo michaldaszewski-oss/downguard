@@ -50,6 +50,7 @@ const appPaths = await packager({
     /^\/src($|\/)/,
     /^\/electron($|\/)/,
     /^\/scripts($|\/)/,
+    /^\/updater-native($|\/)/,
     /^\/\.git($|\/)/,
     /^\/\.github($|\/)/,
     /^\/tsconfig.*\.json$/,
@@ -63,6 +64,25 @@ const exePath = path.join(builtDir, 'DownGuard.exe');
 if (!fs.existsSync(exePath)) {
   throw new Error(`Nie znaleziono pliku wykonywalnego: ${exePath}`);
 }
+
+// Compile standalone native Windows 64-bit updater (DownGuardUpdater.exe) right beside DownGuard.exe
+const updaterSrcDir = path.join(rootDir, 'updater-native');
+const updaterExePath = path.join(builtDir, 'DownGuardUpdater.exe');
+console.log('Kompilowanie osobnego procesu aktualizatora DownGuardUpdater.exe (Go win32-x64)...');
+execFileSync(
+  'go',
+  ['build', '-trimpath', '-ldflags=-s -w', '-o', updaterExePath, '.'],
+  {
+    cwd: updaterSrcDir,
+    env: { ...process.env, GOOS: 'windows', GOARCH: 'amd64', CGO_ENABLED: '0' },
+    stdio: 'inherit',
+  },
+);
+if (!fs.existsSync(updaterExePath)) {
+  throw new Error(`Nie udało się skompilować ${updaterExePath}`);
+}
+const updaterSizeMb = (fs.statSync(updaterExePath).size / (1024 * 1024)).toFixed(1);
+console.log(`✅ Zbudowano natywny aktualizator: ${updaterExePath} (${updaterSizeMb} MB)`);
 
 const zipPath = path.join(outDir, 'DownGuard-win32-x64.zip');
 if (fs.existsSync(zipPath)) {

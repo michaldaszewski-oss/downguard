@@ -82,7 +82,7 @@ app.whenReady().then(async () => {
 
         // Exercise real updater/changelog IPC + producer credit in bottom bar
         const upd = await window.downguard.getUpdateStatus();
-        if (!upd || upd.currentVersion !== '1.1.3' || !Array.isArray(upd.localChangelog) || upd.localChangelog.length < 5) {
+        if (!upd || upd.currentVersion !== '1.1.5' || !Array.isArray(upd.localChangelog) || upd.localChangelog.length < 7) {
           throw new Error('Unexpected getUpdateStatus payload: ' + JSON.stringify(upd));
         }
         const credit = document.querySelector('[data-testid="producer-credit"]')?.textContent?.trim() || '';

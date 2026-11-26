@@ -1,7 +1,6 @@
 import {
   DEFAULT_THRESHOLD_HTTP,
   DEFAULT_THRESHOLD_NEWS_RSS,
-  DEFAULT_THRESHOLD_REPORTS,
   DEFAULT_THRESHOLD_STATUSPAGE,
 } from './catalog';
 import { DowndetectorApiProvider } from './providers/downdetectorApi';
@@ -103,16 +102,14 @@ async function searchWikidataPolish(query: string): Promise<Array<{ id: string; 
 export async function searchOnlineServiceCatalog(
   query: string,
   ddApiConfig: DowndetectorApiConfig,
-  ddProvider: DowndetectorApiProvider,
+  _ddProvider?: DowndetectorApiProvider,
 ): Promise<OnlineCatalogItem[]> {
   const trimmed = query.trim();
   if (trimmed.length < 2) return [];
 
   const defaultDomain = ddApiConfig.defaultCountryDomain || 'downdetector.pl';
-  const hasDdCreds = Boolean(ddApiConfig.clientId && ddApiConfig.clientSecret);
 
-  const [ddCompanies, clearbitCompanies, wikiEntities] = await Promise.all([
-    hasDdCreds ? ddProvider.searchCompanies(ddApiConfig, trimmed).catch(() => []) : Promise.resolve([]),
+  const [clearbitCompanies, wikiEntities] = await Promise.all([
     searchClearbitCompanies(trimmed),
     searchWikidataPolish(trimmed),
   ]);
@@ -126,25 +123,7 @@ export async function searchOnlineServiceCatalog(
     results.push(item);
   };
 
-  // 1. Official Downdetector Enterprise API live search matches
-  for (const c of ddCompanies.slice(0, 8)) {
-    pushUnique(`dd:${c.id}`, {
-      id: `online-dd-${c.id}`,
-      name: c.name,
-      category: 'Downdetector API',
-      description: `Oficjalna usługa z katalogu Downdetector (ID: ${c.id}, slug: ${c.slug || '—'}).`,
-      sourceBadge: 'Downdetector API (Live)',
-      providerType: 'downdetector-api',
-      unitLabel: 'zgłoszeń',
-      downdetectorSlug: c.slug,
-      downdetectorDomain: defaultDomain,
-      providerConfig: { companyId: c.id },
-      threshold: { ...DEFAULT_THRESHOLD_REPORTS },
-      pollIntervalSec: 120,
-    });
-  }
-
-  // 2. Clearbit online companies + automatic live Statuspage v2 API detection
+  // 1. Clearbit online companies + automatic live free Statuspage v2 API detection
   const probed = await Promise.all(
     clearbitCompanies.slice(0, 4).map(async (comp) => ({
       ...comp,
@@ -160,7 +139,7 @@ export async function searchOnlineServiceCatalog(
         name: comp.name,
         category: 'Wykryto online',
         description: `Automatycznie wykryte darmowe Statuspage API v2 (${comp.statuspageUrl}).`,
-        sourceBadge: 'Statuspage API (Wykryto online)',
+        sourceBadge: 'Statuspage API (Darmowe)',
         providerType: 'statuspage',
         unitLabel: 'incydentów',
         downdetectorSlug: slug,
@@ -175,15 +154,16 @@ export async function searchOnlineServiceCatalog(
       id: `online-http-${comp.domain}`,
       name: `${comp.name} (${comp.domain})`,
       category: 'Wykryto online',
-      description: `Bezpośredni monitoring dostępności i czasu odpowiedzi https://${comp.domain} + szybki link Downdetector.`,
-      sourceBadge: 'HTTP Ping (Online)',
+      description: `Bezpośredni monitoring HTTPS / curl dla https://${comp.domain} + szybki link Downdetector.`,
+      sourceBadge: 'HTTPS / curl (Darmowe)',
       providerType: 'http',
       unitLabel: 'ms',
       downdetectorSlug: slug,
       downdetectorDomain: defaultDomain,
       providerConfig: {
         targetUrl: `https://${comp.domain}`,
-        expectedStatus: 200,
+        httpMethod: 'GET',
+        expectedStatus: 0,
         timeoutMs: 8000,
       },
       threshold: { ...DEFAULT_THRESHOLD_HTTP },

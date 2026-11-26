@@ -251,8 +251,8 @@ function registerIpcHandlers(eng: MonitorEngine, upd: UpdateManager): void {
   ipcMain.handle('downguard:update-status', () => upd.getStatus());
   ipcMain.handle('downguard:update-check', () => upd.checkForUpdates());
   ipcMain.handle('downguard:update-download', () => upd.downloadUpdate());
-  ipcMain.handle('downguard:update-install', () => {
-    const res = upd.installDownloadedUpdate();
+  ipcMain.handle('downguard:update-install', async () => {
+    const res = await upd.installDownloadedUpdate();
     if (res.started) {
       updateInstallTriggered = true;
     }
@@ -392,7 +392,7 @@ app.on('before-quit', () => {
     const st = updater.getStatus();
     if (st.phase === 'downloaded' && st.downloadedFilePath) {
       updateInstallTriggered = true;
-      updater.installDownloadedUpdate();
+      void updater.installDownloadedUpdate({ skipQuitCallback: true });
     }
   }
 });

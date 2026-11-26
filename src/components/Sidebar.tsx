@@ -4,8 +4,8 @@ import {
   BellRing,
   ChevronLeft,
   ChevronRight,
+  Globe,
   History,
-  KeyRound,
   LayoutDashboard,
   Palette,
   PanelRightOpen,
@@ -96,10 +96,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
         id="nav-api"
         className={`nav-item ${activePage === 'api' ? 'active' : ''}`}
         onClick={() => onNavigate('api')}
-        title="Downdetector Enterprise API i eksport danych"
+        title="Darmowe źródła API i kopia zapasowa konfiguracji"
       >
-        <KeyRound size={17} />
-        <span className="nav-label">API &amp; Kopia</span>
+        <Globe size={17} />
+        <span className="nav-label">Źródła i Kopia</span>
       </button>
 
       <button

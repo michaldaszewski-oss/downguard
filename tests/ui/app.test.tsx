@@ -456,4 +456,18 @@ describe('DownGuard UI — dashboard, alerty, personalizacja layoutu i motywów'
     expect(pingSvc.threshold.mode).toBe('absolute');
     expect(pingSvc.threshold.warningValue).toBe(200);
   });
+
+  it('nie zawiera płatnego logowania Downdetector (Client ID / Client Secret) i korzysta wyłącznie z darmowych API', async () => {
+    expect(SERVICE_PRESETS.some((p) => p.providerType === 'downdetector-api')).toBe(false);
+
+    installMockBridge();
+    render(<App />);
+
+    await screen.findByTestId('grid-canvas');
+    fireEvent.click(screen.getByRole('button', { name: /Źródła i Kopia/i }));
+
+    expect(await screen.findByText(/Darmowe źródła API & Kopia konfiguracji/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Client ID/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Client Secret/i)).not.toBeInTheDocument();
+  });
 });
