@@ -1,0 +1,580 @@
+import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fetchWithTimeout } from './providers/base';
+import {
+  ReleaseChangelogEntry,
+  UpdateAssetInfo,
+  UpdateConfig,
+  UpdateManifest,
+  UpdateStatusSnapshot,
+} from './types';
+
+export interface UpdateManagerOptions {
+  currentVersion: string;
+  changelogPath: string;
+  isPackaged: boolean;
+  installDir: string;
+  executablePath: string;
+  tempBaseDir?: string;
+  platformKey?: string;
+  // Optional overrides for automated tests
+  manifestUrlOverride?: string;
+  releasesApiUrlOverride?: string;
+  onRequestQuit?: () => void;
+}
+
+export function normalizeVersion(raw: string): string {
+  return raw.trim().replace(/^v/i, '');
+}
+
+export function compareSemver(a: string, b: string): number {
+  const parse = (v: string) => {
+    const clean = normalizeVersion(v).split('-')[0];
+    return clean.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  };
+  const pa = parse(a);
+  const pb = parse(b);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i++) {
+    const na = pa[i] ?? 0;
+    const nb = pb[i] ?? 0;
+    if (na > nb) return 1;
+    if (na < nb) return -1;
+  }
+  return 0;
+}
+
+export function parseChangelogMarkdown(markdown: string): ReleaseChangelogEntry[] {
+  const entries: ReleaseChangelogEntry[] = [];
+  const headingRegex = /^##\s+\[?v?([0-9]+\.[0-9]+\.[0-9]+[^\]]*)\]?(?:\s*-\s*([^\n]+))?$/gm;
+  const matches: Array<{ index: number; endOfLine: number; version: string; date: string }> = [];
+
+  let m: RegExpExecArray | null;
+  while ((m = headingRegex.exec(markdown)) !== null) {
+    matches.push({
+      index: m.index,
+      endOfLine: m.index + m[0].length,
+      version: normalizeVersion(m[1]),
+      date: (m[2] ?? '').trim(),
+    });
+  }
+
+  for (let i = 0; i < matches.length; i++) {
+    const current = matches[i];
+    const nextStart = i + 1 < matches.length ? matches[i + 1].index : markdown.length;
+    const body = markdown.slice(current.endOfLine, nextStart).trim();
+    entries.push({
+      version: current.version,
+      tag: `v${current.version}`,
+      date: current.date,
+      title: `DownGuard v${current.version}`,
+      body,
+      source: 'local',
+    });
+  }
+  return entries;
+}
+
+export function generateWindowsUpdaterScript(opts: {
+  pid: number;
+  zipPath: string;
+  installDir: string;
+  executablePath: string;
+  stagingDir: string;
+}): string {
+  const esc = (s: string) => s.replace(/'/g, "''");
+  return [
+    "$ErrorActionPreference = 'Stop'",
+    `$targetPid = ${opts.pid}`,
+    `$zipPath = '${esc(opts.zipPath)}'`,
+    `$installDir = '${esc(opts.installDir)}'`,
+    `$exePath = '${esc(opts.executablePath)}'`,
+    `$stagingDir = '${esc(opts.stagingDir)}'`,
+    '',
+    '# Wait up to 30 seconds for DownGuard process to exit cleanly',
+    'for ($i = 0; $i -lt 60; $i++) {',
+    '  if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) { break }',
+    '  Start-Sleep -Milliseconds 500',
+    '}',
+    'Start-Sleep -Milliseconds 600',
+    '',
+    'if (Test-Path $stagingDir) { Remove-Item -Recurse -Force $stagingDir }',
+    'New-Item -ItemType Directory -Path $stagingDir -Force | Out-Null',
+    'Expand-Archive -Path $zipPath -DestinationPath $stagingDir -Force',
+    '',
+    '# Support ZIP archives with a single top-level folder (e.g. DownGuard-win32-x64/)',
+    '$children = Get-ChildItem -Path $stagingDir',
+    '$sourceRoot = $stagingDir',
+    'if ($children.Count -eq 1 -and $children[0].PSIsContainer) {',
+    '  $sourceRoot = $children[0].FullName',
+    '}',
+    '',
+    'Copy-Item -Path (Join-Path $sourceRoot "*") -Destination $installDir -Recurse -Force',
+    '',
+    'if (Test-Path $exePath) {',
+    '  Start-Process -FilePath $exePath -WorkingDirectory $installDir',
+    '}',
+    '',
+    'Remove-Item -Recurse -Force $stagingDir -ErrorAction SilentlyContinue',
+    'Remove-Item -Force $zipPath -ErrorAction SilentlyContinue',
+    'Remove-Item -Force $MyInvocation.MyCommand.Path -ErrorAction SilentlyContinue',
+  ].join('\r\n');
+}
+
+export async function computeFileSha256(filePath: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const stream = fs.createReadStream(filePath);
+    stream.on('error', reject);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('end', () => resolve(hash.digest('hex')));
+  });
+}
+
+export class UpdateManager extends EventEmitter {
+  private config: UpdateConfig;
+  private status: UpdateStatusSnapshot;
+  private latestManifest: UpdateManifest | null = null;
+  private startupTimer: NodeJS.Timeout | null = null;
+  private periodicTimer: NodeJS.Timeout | null = null;
+  private checkingInFlight = false;
+  private downloadInFlight = false;
+
+  constructor(
+    initialConfig: UpdateConfig,
+    private readonly options: UpdateManagerOptions,
+  ) {
+    super();
+    this.config = { ...initialConfig };
+    const localChangelog = this.readLocalChangelog();
+    this.status = {
+      currentVersion: normalizeVersion(options.currentVersion),
+      platformKey: options.platformKey ?? `${process.platform}-${process.arch}`,
+      isPackaged: options.isPackaged,
+      repo: initialConfig.repo,
+      phase: 'idle',
+      availableVersion: null,
+      releaseNotes: null,
+      releaseUrl: null,
+      publishedAt: null,
+      downloadPercent: 0,
+      downloadedBytes: 0,
+      totalBytes: 0,
+      downloadedFilePath: null,
+      sha256Verified: false,
+      lastCheckedAt: null,
+      error: null,
+      localChangelog,
+      remoteReleases: [],
+    };
+  }
+
+  private readLocalChangelog(): ReleaseChangelogEntry[] {
+    try {
+      if (fs.existsSync(this.options.changelogPath)) {
+        const md = fs.readFileSync(this.options.changelogPath, 'utf8');
+        return parseChangelogMarkdown(md);
+      }
+    } catch {
+      // ignore missing local changelog
+    }
+    return [];
+  }
+
+  getStatus(): UpdateStatusSnapshot {
+    return structuredClone(this.status);
+  }
+
+  updateConfig(nextConfig: UpdateConfig): void {
+    const repoChanged = this.config.repo !== nextConfig.repo;
+    const scheduleChanged =
+      this.config.autoCheck !== nextConfig.autoCheck ||
+      this.config.checkIntervalHours !== nextConfig.checkIntervalHours;
+
+    this.config = { ...nextConfig };
+    this.status.repo = nextConfig.repo;
+
+    if (repoChanged) {
+      this.latestManifest = null;
+    }
+    if (scheduleChanged) {
+      this.rescheduleTimers();
+    }
+    this.emitStatus();
+  }
+
+  start(): void {
+    this.rescheduleTimers();
+    if (this.config.autoCheck) {
+      this.startupTimer = setTimeout(() => {
+        void this.checkForUpdates({ triggeredAutomatically: true });
+      }, 6000);
+      this.startupTimer.unref();
+    }
+  }
+
+  stop(): void {
+    if (this.startupTimer) {
+      clearTimeout(this.startupTimer);
+      this.startupTimer = null;
+    }
+    if (this.periodicTimer) {
+      clearInterval(this.periodicTimer);
+      this.periodicTimer = null;
+    }
+  }
+
+  private rescheduleTimers(): void {
+    if (this.periodicTimer) {
+      clearInterval(this.periodicTimer);
+      this.periodicTimer = null;
+    }
+    if (!this.config.autoCheck) return;
+    const intervalMs = Math.max(1, this.config.checkIntervalHours || 4) * 3_600_000;
+    this.periodicTimer = setInterval(() => {
+      void this.checkForUpdates({ triggeredAutomatically: true });
+    }, intervalMs);
+    this.periodicTimer.unref();
+  }
+
+  async checkForUpdates(opts: { triggeredAutomatically?: boolean } = {}): Promise<UpdateStatusSnapshot> {
+    if (this.checkingInFlight) return this.getStatus();
+    const repo = (this.config.repo || '').trim();
+    if (!repo || !repo.includes('/')) {
+      this.patchStatus({
+        phase: 'error',
+        error: 'Nieprawidłowy adres repozytorium GitHub (oczekiwano formatu owner/repo).',
+        lastCheckedAt: new Date().toISOString(),
+      });
+      return this.getStatus();
+    }
+
+    this.checkingInFlight = true;
+    this.patchStatus({ phase: 'checking', error: null });
+
+    try {
+      const [manifest, remoteReleases] = await Promise.all([
+        this.fetchManifest(repo),
+        this.fetchRemoteReleases(repo),
+      ]);
+
+      const resolvedManifest = manifest ?? this.buildFallbackManifestFromReleases(repo, remoteReleases);
+      this.latestManifest = resolvedManifest;
+
+      const checkedAt = new Date().toISOString();
+      if (!resolvedManifest) {
+        this.patchStatus({
+          phase: 'up-to-date',
+          availableVersion: null,
+          releaseNotes: null,
+          releaseUrl: `https://github.com/${repo}/releases`,
+          lastCheckedAt: checkedAt,
+          remoteReleases,
+          error: null,
+        });
+        return this.getStatus();
+      }
+
+      const cmp = compareSemver(resolvedManifest.version, this.status.currentVersion);
+      if (cmp > 0) {
+        this.patchStatus({
+          phase: 'available',
+          availableVersion: normalizeVersion(resolvedManifest.version),
+          releaseNotes: resolvedManifest.notes,
+          releaseUrl: resolvedManifest.releaseUrl,
+          publishedAt: resolvedManifest.publishedAt,
+          lastCheckedAt: checkedAt,
+          remoteReleases,
+          error: null,
+        });
+
+        this.emit('update-available', this.getStatus());
+
+        if (this.config.autoDownload) {
+          return await this.downloadUpdate({ triggeredAutomatically: opts.triggeredAutomatically });
+        }
+      } else {
+        this.patchStatus({
+          phase: 'up-to-date',
+          availableVersion: null,
+          releaseNotes: resolvedManifest.notes,
+          releaseUrl: resolvedManifest.releaseUrl,
+          publishedAt: resolvedManifest.publishedAt,
+          lastCheckedAt: checkedAt,
+          remoteReleases,
+          error: null,
+        });
+      }
+
+      return this.getStatus();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.patchStatus({
+        phase: 'error',
+        error: `Nie udało się sprawdzić aktualizacji: ${message}`,
+        lastCheckedAt: new Date().toISOString(),
+      });
+      return this.getStatus();
+    } finally {
+      this.checkingInFlight = false;
+    }
+  }
+
+  private async fetchManifest(repo: string): Promise<UpdateManifest | null> {
+    const url =
+      this.options.manifestUrlOverride ??
+      `https://github.com/${repo}/releases/latest/download/latest.json`;
+    try {
+      const res = await fetchWithTimeout(url, { headers: { Accept: 'application/json' } }, 10_000);
+      if (res.status === 404) return null;
+      if (!res.ok) return null;
+      const data = (await res.json()) as UpdateManifest;
+      if (data && typeof data.version === 'string') {
+        return data;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async fetchRemoteReleases(repo: string): Promise<ReleaseChangelogEntry[]> {
+    const url =
+      this.options.releasesApiUrlOverride ??
+      `https://api.github.com/repos/${repo}/releases?per_page=15`;
+    try {
+      const res = await fetchWithTimeout(
+        url,
+        { headers: { Accept: 'application/vnd.github+json' } },
+        10_000,
+      );
+      if (!res.ok) return [];
+      const raw = (await res.json()) as Array<{
+        tag_name?: string;
+        name?: string;
+        body?: string;
+        published_at?: string;
+        html_url?: string;
+        draft?: boolean;
+        prerelease?: boolean;
+        assets?: Array<{ name?: string; browser_download_url?: string; size?: number }>;
+      }>;
+      if (!Array.isArray(raw)) return [];
+
+      return raw
+        .filter((r) => !r.draft)
+        .map((r) => {
+          const tag = r.tag_name || '';
+          const version = normalizeVersion(tag || r.name || '0.0.0');
+          return {
+            version,
+            tag: tag || `v${version}`,
+            date: r.published_at ? r.published_at.slice(0, 10) : '',
+            title: r.name || `DownGuard v${version}`,
+            body: (r.body || '').trim(),
+            url: r.html_url,
+            source: 'github' as const,
+          };
+        });
+    } catch {
+      return [];
+    }
+  }
+
+  private buildFallbackManifestFromReleases(
+    repo: string,
+    releases: ReleaseChangelogEntry[],
+  ): UpdateManifest | null {
+    if (releases.length === 0) return null;
+    const latest = releases[0];
+    return {
+      version: latest.version,
+      tag: latest.tag,
+      publishedAt: latest.date,
+      repo,
+      releaseUrl: latest.url || `https://github.com/${repo}/releases/tag/${latest.tag}`,
+      notes: latest.body,
+      assets: {
+        'win32-x64': {
+          fileName: 'DownGuard-win32-x64.zip',
+          downloadUrl: `https://github.com/${repo}/releases/download/${latest.tag}/DownGuard-win32-x64.zip`,
+          sha256: '',
+          size: 0,
+        },
+      },
+    };
+  }
+
+  async downloadUpdate(opts: { triggeredAutomatically?: boolean } = {}): Promise<UpdateStatusSnapshot> {
+    if (this.downloadInFlight) return this.getStatus();
+    const manifest = this.latestManifest;
+    if (!manifest) {
+      this.patchStatus({ phase: 'error', error: 'Brak manifestu aktualizacji — sprawdź aktualizacje ponownie.' });
+      return this.getStatus();
+    }
+
+    const asset: UpdateAssetInfo | undefined =
+      manifest.assets?.[this.status.platformKey] ?? manifest.assets?.['win32-x64'];
+    if (!asset?.downloadUrl) {
+      this.patchStatus({
+        phase: 'error',
+        error: `Wydanie v${manifest.version} nie zawiera paczki dla platformy ${this.status.platformKey}.`,
+      });
+      return this.getStatus();
+    }
+
+    this.downloadInFlight = true;
+    const tempBase = this.options.tempBaseDir ?? path.join(os.tmpdir(), 'downguard-updates');
+    const versionDir = path.join(tempBase, normalizeVersion(manifest.version));
+    fs.mkdirSync(versionDir, { recursive: true });
+    const destPath = path.join(versionDir, asset.fileName || 'DownGuard-win32-x64.zip');
+
+    this.patchStatus({
+      phase: 'downloading',
+      downloadPercent: 0,
+      downloadedBytes: 0,
+      totalBytes: asset.size || 0,
+      sha256Verified: false,
+      error: null,
+    });
+
+    try {
+      const res = await fetchWithTimeout(asset.downloadUrl, {}, 120_000);
+      if (!res.ok || !res.body) {
+        throw new Error(`Serwer zwrócił HTTP ${res.status} podczas pobierania paczki.`);
+      }
+
+      const totalBytes = Number(res.headers.get('content-length')) || asset.size || 0;
+      const writer = fs.createWriteStream(destPath);
+      const reader = res.body.getReader();
+      let downloaded = 0;
+      let lastEmitAt = 0;
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            writer.write(Buffer.from(value));
+            downloaded += value.byteLength;
+            const now = Date.now();
+            if (now - lastEmitAt > 150) {
+              lastEmitAt = now;
+              const pct = totalBytes > 0 ? Math.min(99, Math.round((downloaded / totalBytes) * 100)) : 0;
+              this.patchStatus({
+                phase: 'downloading',
+                downloadedBytes: downloaded,
+                totalBytes,
+                downloadPercent: pct,
+              });
+            }
+          }
+        }
+      } finally {
+        await new Promise<void>((resolve, reject) => {
+          writer.on('finish', resolve);
+          writer.on('error', reject);
+          writer.end();
+        });
+      }
+
+      // Mandatory SHA-256 verification whenever manifest provides a checksum
+      let shaVerified = false;
+      if (asset.sha256 && asset.sha256.trim().length === 64) {
+        const actualHash = await computeFileSha256(destPath);
+        if (actualHash.toLowerCase() !== asset.sha256.trim().toLowerCase()) {
+          fs.rmSync(destPath, { force: true });
+          throw new Error(
+            `Niezgodność sumy kontrolnej SHA-256! Oczekiwano ${asset.sha256.slice(0, 12)}…, otrzymano ${actualHash.slice(0, 12)}…. Pobieranie przerwane ze względów bezpieczeństwa.`,
+          );
+        }
+        shaVerified = true;
+      }
+
+      this.patchStatus({
+        phase: 'downloaded',
+        downloadPercent: 100,
+        downloadedBytes: downloaded,
+        totalBytes: totalBytes || downloaded,
+        downloadedFilePath: destPath,
+        sha256Verified: shaVerified,
+        error: null,
+      });
+
+      this.emit('update-downloaded', {
+        status: this.getStatus(),
+        autoInstall: Boolean(this.config.autoInstall && opts.triggeredAutomatically),
+      });
+
+      return this.getStatus();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.patchStatus({
+        phase: 'error',
+        error: `Błąd pobierania aktualizacji: ${message}`,
+      });
+      return this.getStatus();
+    } finally {
+      this.downloadInFlight = false;
+    }
+  }
+
+  installDownloadedUpdate(): { started: boolean; message: string } {
+    const zipPath = this.status.downloadedFilePath;
+    if (!zipPath || !fs.existsSync(zipPath)) {
+      return { started: false, message: 'Brak pobranej paczki aktualizacji.' };
+    }
+
+    if (process.platform !== 'win32' || !this.options.isPackaged) {
+      return {
+        started: false,
+        message:
+          'Paczka została pobrana i zweryfikowana. Automatyczne nadpisanie plików .exe działa w skompilowanej wersji Windows (DownGuard.exe).',
+      };
+    }
+
+    const tempDir = path.dirname(zipPath);
+    const stagingDir = path.join(tempDir, 'staging');
+    const scriptPath = path.join(tempDir, 'apply-update.ps1');
+
+    const psScript = generateWindowsUpdaterScript({
+      pid: process.pid,
+      zipPath,
+      installDir: this.options.installDir,
+      executablePath: this.options.executablePath,
+      stagingDir,
+    });
+
+    fs.writeFileSync(scriptPath, psScript, 'utf8');
+    this.patchStatus({ phase: 'installing' });
+
+    const child = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath],
+      {
+        detached: true,
+        stdio: 'ignore',
+      },
+    );
+    child.unref();
+
+    this.options.onRequestQuit?.();
+    return {
+      started: true,
+      message: `Rozpoczęto instalację wersji v${this.status.availableVersion} — aplikacja uruchomi się ponownie automatycznie.`,
+    };
+  }
+
+  private patchStatus(patch: Partial<UpdateStatusSnapshot>): void {
+    this.status = { ...this.status, ...patch };
+    this.emitStatus();
+  }
+
+  private emitStatus(): void {
+    this.emit('status', this.getStatus());
+  }
+}

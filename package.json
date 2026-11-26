@@ -1,0 +1,49 @@
+{
+  "name": "downguard",
+  "version": "1.1.0",
+  "description": "Desktopowa aplikacja do monitorowania usług (Downdetector API, Statuspage, KSeF Latarnia, RSS, HTTP) z konfigurowalnymi progami, powiadomieniami, auto-aktualizacją z GitHub i pełną personalizacją layoutu.",
+  "main": "dist-electron/main.js",
+  "author": "michaldaszewski-oss",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/michaldaszewski-oss/downguard.git"
+  },
+  "scripts": {
+    "dev:renderer": "vite",
+    "build:renderer": "vite build",
+    "build:electron": "tsc -p tsconfig.electron.json",
+    "build": "npm run build:renderer && npm run build:electron",
+    "start": "npm run build && electron .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "node tests/e2e/electron.spec.mjs",
+    "test:all": "npm run typecheck && npm run test && npm run build && npm run test:e2e",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
+    "package:win": "npm run build && node scripts/package-win.mjs",
+    "package:linux": "npm run build && node scripts/package-linux.mjs",
+    "sync:gdrive": "node scripts/sync-gdrive.mjs",
+    "publish:github": "node scripts/publish-github.mjs"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "lucide-react": "^0.469.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@electron/packager": "^18.3.6",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.1.0",
+    "@testing-library/user-event": "^14.5.2",
+    "@types/node": "^22.10.2",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^33.4.11",
+    "jsdom": "^25.0.1",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.6",
+    "vitest": "^2.1.8"
+  }
+}
