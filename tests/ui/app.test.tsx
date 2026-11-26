@@ -392,6 +392,7 @@ describe('DownGuard UI — dashboard, alerty, personalizacja layoutu i motywów'
     render(<App />);
 
     await screen.findByTestId('grid-canvas');
+    expect(screen.getByTestId('producer-credit')).toHaveTextContent('made by Misiek');
     fireEvent.click(screen.getByRole('button', { name: /Changelog i wersja/i }));
 
     expect(await screen.findByTestId('updates-changelog-panel')).toBeInTheDocument();

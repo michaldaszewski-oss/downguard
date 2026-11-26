@@ -80,16 +80,21 @@ app.whenReady().then(async () => {
         const testAlert = await window.downguard.sendTestNotification('warning');
         if (!testAlert || !testAlert.id) throw new Error('Test notification failed');
 
-        // Exercise real updater/changelog IPC
+        // Exercise real updater/changelog IPC + producer credit in bottom bar
         const upd = await window.downguard.getUpdateStatus();
-        if (!upd || upd.currentVersion !== '1.1.0' || !Array.isArray(upd.localChangelog) || upd.localChangelog.length < 2) {
+        if (!upd || upd.currentVersion !== '1.1.1' || !Array.isArray(upd.localChangelog) || upd.localChangelog.length < 3) {
           throw new Error('Unexpected getUpdateStatus payload: ' + JSON.stringify(upd));
+        }
+        const credit = document.querySelector('[data-testid="producer-credit"]')?.textContent?.trim() || '';
+        if (credit !== 'made by Misiek') {
+          throw new Error('Expected producer credit "made by Misiek", got: ' + JSON.stringify(credit));
         }
 
         const snap2 = await window.downguard.getSnapshot();
         const title = document.querySelector('h1')?.textContent || '';
         return {
           title,
+          credit,
           appVersion: upd.currentVersion,
           changelogEntries: upd.localChangelog.length,
           servicesCount: snap2.config.services.length,

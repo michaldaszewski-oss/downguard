@@ -2,6 +2,12 @@
 
 Wszystkie istotne zmiany w aplikacji **DownGuard** są dokumentowane w tym pliku zgodnie z zasadami [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/) oraz [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] - 2026-11-26
+
+### Test aktualizacji
+- **Test automatycznej aktualizacji (GitHub Releases)**: wydanie testowe potwierdzające poprawne wykrywanie nowej wersji przez manifest `latest.json`, weryfikację sumy kontrolnej **SHA-256** oraz aktualizację aplikacji.
+- **Stopka aplikacji**: dodano na dole ekranu informację o producencie oprogramowania **„made by Misiek”** (widoczną w dolnym pasku statusu oraz w sekcji „Changelog i wersja”).
+
 ## [1.1.0] - 2026-11-26
 
 ### Nowości

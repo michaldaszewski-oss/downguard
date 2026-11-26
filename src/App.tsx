@@ -726,16 +726,22 @@ export const App: React.FC = () => {
               {config.notifications.dndActive ? ' · Tryb DND aktywny' : ''}
             </span>
           </div>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm mono"
-            style={{ padding: '2px 6px', fontSize: '0.75rem' }}
-            onClick={() => setActivePage('updates')}
-            title="Otwórz Changelog i informacje o wersji"
-          >
-            DownGuard v{updateStatus?.currentVersion ?? '1.1.0'} · Usługi: {config.services.length} ·
-            Niepotwierdzone alerty: {unreadAlerts}
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span data-testid="producer-credit" style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
+              made by Misiek
+            </span>
+            <span>·</span>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm mono"
+              style={{ padding: '2px 6px', fontSize: '0.75rem' }}
+              onClick={() => setActivePage('updates')}
+              title="Otwórz Changelog i informacje o wersji"
+            >
+              DownGuard v{updateStatus?.currentVersion ?? '1.1.1'} · Usługi: {config.services.length} ·
+              Niepotwierdzone alerty: {unreadAlerts}
+            </button>
+          </div>
         </footer>
       )}
 

@@ -193,7 +193,7 @@ export const UpdatesChangelogPanel: React.FC<UpdatesChangelogPanelProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
               <span className="metric-number mono" data-testid="current-app-version">
-                v{status?.currentVersion ?? '1.1.0'}
+                v{status?.currentVersion ?? '1.1.1'}
               </span>
               <span className={`status-chip ${statusChipClass}`}>
                 {PHASE_LABELS[phase]}
@@ -207,7 +207,11 @@ export const UpdatesChangelogPanel: React.FC<UpdatesChangelogPanelProps> = ({
             )}
           </div>
 
-          <div className="info-banner" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 8 }}>
+          <div className="info-banner" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
+            <div>
+              <div className="field-hint">Producent</div>
+              <strong>made by Misiek</strong>
+            </div>
             <div>
               <div className="field-hint">Platforma</div>
               <strong className="mono">{status?.platformKey ?? 'win32-x64'}</strong>

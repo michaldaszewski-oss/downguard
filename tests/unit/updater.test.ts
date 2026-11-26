@@ -121,10 +121,11 @@ describe('UpdateManager — semver, changelog, pobieranie z GitHub i weryfikacja
     const md = fs.readFileSync(changelogPath, 'utf8');
     const entries = parseChangelogMarkdown(md);
 
-    expect(entries.length).toBeGreaterThanOrEqual(2);
-    expect(entries[0].version).toBe('1.1.0');
-    expect(entries[0].body).toContain('Automatyczne aktualizacje');
-    expect(entries[1].version).toBe('1.0.0');
+    expect(entries.length).toBeGreaterThanOrEqual(3);
+    expect(entries[0].version).toBe('1.1.1');
+    expect(entries[0].body).toContain('made by Misiek');
+    expect(entries[1].version).toBe('1.1.0');
+    expect(entries[2].version).toBe('1.0.0');
   });
 
   it('generuje poprawny skrypt PowerShell dla Windows (czekanie na PID, Expand-Archive, restart)', () => {
